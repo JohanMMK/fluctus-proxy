@@ -1,11 +1,16 @@
 'use strict';
 // =====================================================================
-//  DESTINATION-RAPPORT  (module, gemount vanuit server.js — v0.1, Johan 21-11)
+//  DESTINATION-RAPPORT  (module, gemount vanuit server.js — v0.2, Johan 29-11)
+//  v0.2 (29-11): beschikbaar voor ELKE adviseur met toegang tot de Lead Generator (via app.locals.leadgen van
+//   leadgen-verrijk.js; managerGuard enkel nog als terugval). Rekenparameters meesturen en wijzigen blijft
+//   voorbehouden aan de beheerder. Daglimiet LEADGEN_RAPPORT_DAG (standaard 20 per adviseur, managers onbeperkt).
+//   Nieuwe sectie «Wie gebruikt deze parking?»: bedrijven rond de parking via Google Places (Nearby, straal 120 m)
+//   met telefoon, website en aantal Google-reviews (indicatie van bezoek). Log «destination_rapport».
 //  Genereert per locatie (vanuit de Lead Generator-tegel, enkel oekene) een
 //  destination-charging voorstel in de stijl van het KFC Wambeek-rapport,
 //  GENERIEK voor elk locatietype (sportclub, school, zorg, OC-lid, parking).
 //
-//  Endpoint:  POST /api/destination-rapport   (oekene@gmail.com only)
+//  Endpoint:  POST /api/destination-rapport   (v0.2: elke adviseur met toegang tot de Lead Generator)
 //    body: { naam, type, lat, lng, gemeente, plaatsen? , params? }
 //    → application/pdf  (inline)   of  { ok:false, error } bij fout
 //
@@ -21,6 +26,7 @@
 // =====================================================================
 
 const EXE = process.env.PUPPETEER_EXECUTABLE_PATH || '/usr/bin/chromium';
+const _rapTel = { dag: '', n: {} };   // v0.2: rapporten per adviseur per dag (geheugen)
 const OEKENE = 'oekene@gmail.com';
 
 // Betere Lader-logo (inline SVG, merk-kleuren #003658 / #6BAE41) — zelfde als /apps/bl/betere-lader-logo.svg
@@ -175,7 +181,7 @@ function concessieOperator(m, par){
 
 // ─── HTML-template (generiek, print A4) ───────────────────────────────
 function rapportHtml(ctx){
-  const { naam, type, gemeente, lat, lng, luchtfoto, sizeA, sizeB, mA, mB, par, ligging } = ctx;
+  const { naam, type, gemeente, lat, lng, luchtfoto, sizeA, sizeB, mA, mB, par, ligging, gebruikers } = ctx;
   const tl = TYPE_LABEL[type] || TYPE_LABEL.geen;
   const lg = ligging || {};
   const mode = ctx.mode || 'pdf';   // 'screen' = HTML-pagina met printbalk (klikbaar); 'pdf' = voor puppeteer
@@ -305,6 +311,20 @@ function rapportHtml(ctx){
         }).join('')
       + `</table>`;
   }
+  // v0.2: wie gebruikt deze parking (Google Places rond de parking)
+  function gebruikersSectie(){
+    if (!gebruikers) return '';
+    const kop = `<h2><span class="nr">2</span>Wie gebruikt deze parking?</h2>`;
+    if (!gebruikers.ok) return kop + `<p class="sm">Niet opgehaald${gebruikers.melding ? ' — '+esc(gebruikers.melding) : ''}.</p>`;
+    const L = gebruikers.lijst || [];
+    if (!L.length) return kop + `<p class="sm">Geen bedrijven gevonden binnen ${gebruikers.straal||120} m van de parking.</p>`;
+    const naamCel = d => d.maps ? `<a href="${esc(d.maps)}" target="_blank" rel="noopener">${esc(d.naam||'—')}</a>` : esc(d.naam||'—');
+    const rev = d => d.reviews != null ? `${d.reviews.toLocaleString('nl-BE')}${d.score != null ? ' · '+String(d.score).replace('.',',')+'★' : ''}` : '—';
+    return kop + `<p class="sm">Bedrijven en bestemmingen binnen ${gebruikers.straal||120} m van de parking — de vermoedelijke gebruikers en de eerste aanspreekpunten. Het aantal Google-reviews is een indicatie van het bezoek, geen telling.</p>`
+      + `<table class="kv ent"><tr><th>Bedrijf</th><th>Type</th><th>Adres</th><th>Contact</th><th class="r">Google-reviews</th><th class="r">Afstand</th></tr>`
+      + L.map(d => `<tr><td>${naamCel(d)}</td><td>${esc(d.type||'')}</td><td>${d.adres?mapsLink(d.adres, d.lat, d.lng):'—'}</td><td class="sm">${contactCel({ tel:d.telefoon, web:d.website })}</td><td class="r">${rev(d)}</td><td class="r">${d.afstand_m!=null?d.afstand_m+' m':'—'}</td></tr>`).join('')
+      + `</table><p class="sm" style="color:#8a94a6">Bron: Google · opgehaald ${esc(new Date(gebruikers.opgehaald||Date.now()).toLocaleDateString('nl-BE'))}</p>`;
+  }
   function liggingSectie(){
     if (!lg.belgie && !lg.omgeving) return '';
     const legende = [
@@ -379,11 +399,13 @@ function rapportHtml(ctx){
   ])}
   ${liggingSectie()}
 
-  <h2><span class="nr">2</span>Waar parkeerders naartoe gaan</h2>
+  ${gebruikersSectie()}
+
+  <h2><span class="nr">${gebruikers?3:2}</span>Waar parkeerders naartoe gaan</h2>
   <p class="sm">Bestemmingen in de buurt die de parking voeden — sportclubs, scholen en zorginstellingen binnen ~1,2 km. Klik een naam voor de website of de locatie op de kaart.</p>
   ${destLijst()}
 
-  <h2><span class="nr">3</span>Twee operationele scenario's</h2>
+  <h2><span class="nr">${gebruikers?4:3}</span>Twee operationele scenario's</h2>
   <div class="two">
     <div class="col"><h3>Scenario A — alleen AC</h3>
       ${kvTable([['AC-laadpunten', sizeA.nAC+'×'],['AC-laadverkeer', Math.round(mA.acKwhJaar).toLocaleString('nl-BE')+' kWh/jaar'],['Jaaromzet', eur(mA.omzet)],['Investering', eur(mA.capex)]])}
@@ -393,7 +415,7 @@ function rapportHtml(ctx){
     </div>
   </div>
 
-  <h2><span class="nr">4</span>Financiële samenvatting</h2>
+  <h2><span class="nr">${gebruikers?5:4}</span>Financiële samenvatting</h2>
   <table class="kv">
     <tr><td></td><td class="r">Concessie — opbrengst locatie (15 j)</td><td class="r">Eigen investering — IRR</td><td class="r">Eigen — netto (15 j)</td></tr>
     <tr><td>Scenario A (AC)</td><td class="r">${eur(concA.totaal)}</td><td class="r">${eigenA.irr!=null?(Math.round(eigenA.irr*1000)/10)+' %':'—'}</td><td class="r">${eur(eigenA.totaal)}</td></tr>
@@ -676,11 +698,23 @@ module.exports = function mountDestination(app, deps){
 
   app.post('/api/destination-rapport', async (req, res) => {
     try {
-      // auth: manager + oekene-only
-      let u = null;
-      if (typeof managerGuard === 'function') { u = await managerGuard(req, res); if (!u) return; }
-      if (!u || String(u.email||'').toLowerCase() !== OEKENE)
-        return res.status(403).json({ ok:false, error:'Enkel oekene@gmail.com kan destination-rapporten genereren.' });
+      // auth (v0.2): elke adviseur met toegang tot de Lead Generator; terugval = manager
+      let u = null, mgr = false;
+      const LG = app.locals && app.locals.leadgen;
+      if (LG && typeof LG.gebruiker === 'function') {
+        const g = await LG.gebruiker(req);
+        if (!g || !g.u) return res.status((g && g.status) || 401).json({ ok:false, error:(g && g.error) || 'niet_ingelogd' });
+        u = g.u; mgr = !!g.mgr;
+      } else if (typeof managerGuard === 'function') { u = await managerGuard(req, res); if (!u) return; mgr = true; }
+      if (!u) return res.status(401).json({ ok:false, error:'niet_ingelogd' });
+      const isBeheerder = String(u.email||'').toLowerCase() === OEKENE;
+      if (!mgr && !isBeheerder) {
+        const dag = new Date().toLocaleString('sv-SE', { timeZone:'Europe/Brussels' }).slice(0,10);
+        if (_rapTel.dag !== dag) { _rapTel.dag = dag; _rapTel.n = {}; }
+        const max = (() => { const v = parseInt(process.env.LEADGEN_RAPPORT_DAG, 10); return isFinite(v) && v >= 0 ? v : 20; })();
+        if (max && (_rapTel.n[u.id] || 0) >= max) return res.status(429).json({ ok:false, error:'daglimiet', melding:`Daglimiet bereikt (${max} rapporten per dag).` });
+        _rapTel.n[u.id] = (_rapTel.n[u.id] || 0) + 1;
+      }
 
       const b = req.body || {};
       const naam = String(b.naam||'Locatie').slice(0,120);
@@ -689,7 +723,7 @@ module.exports = function mountDestination(app, deps){
       if (!isFinite(lat) || !isFinite(lng)) return res.status(400).json({ ok:false, error:'lat/lng ontbreken' });
       const gemeente = String(b.gemeente||'').slice(0,80);
       const stored = (typeof deps.factuurDownload==='function') ? await loadStored(deps) : null;
-      const par = Object.assign({}, DEFAULTS, stored||{}, (b.params && typeof b.params==='object') ? b.params : {});
+      const par = Object.assign({}, DEFAULTS, stored||{}, (isBeheerder && b.params && typeof b.params==='object') ? b.params : {});   // v0.2: enkel de beheerder mag parameters meesturen
 
       // parkinggrootte: uit de body (client kent de nabije bedrijfsparking) of GRB-dak als proxy
       let plaatsen = (+b.plaatsen>0) ? +b.plaatsen : 0;
@@ -703,13 +737,19 @@ module.exports = function mountDestination(app, deps){
       const mB = scenarioModel(sizeB, true,  par);
 
       // luchtfoto (Esri) + ligging (adres, kaarten, nabije infra/bestemmingen) parallel
-      const [luchtfoto, ligging] = await Promise.all([
+      const wilGeb = b.gebruikers !== false && LG && typeof LG.gebruikers === 'function';
+      const [luchtfoto, ligging, gebruikers] = await Promise.all([
         aerialDataUri(lat, lng, _fetch).catch(()=>null),
         liggingData(lat, lng, gemeente, _fetch).catch(()=>({})),
+        wilGeb ? LG.gebruikers(u, lat, lng, { straal: b.straal || 120, bron: 'rapport', site: naam, site_id: b.site_id ? String(b.site_id).slice(0,80) : null,
+                                              slug: b.slug ? String(b.slug).slice(0,80) : null, gemeente }).catch(e => ({ ok:false, melding: e.message }))
+               : Promise.resolve(null),
       ]);
+      if (LG && typeof LG.log === 'function') Promise.resolve(LG.log(u, { naam, type, lat: Math.round(lat*1e5)/1e5, lng: Math.round(lng*1e5)/1e5, gemeente, plaatsen,
+        site_id: b.site_id || null, gebruikers: gebruikers && gebruikers.ok ? gebruikers.lijst.length : null, bron: b.bron || 'kaart' }, naam, 'destination_rapport')).catch(()=>{});
 
       const wantPdf = String(b.format||'').toLowerCase() === 'pdf';
-      const ctx = { naam, type, gemeente: (ligging&&ligging.gemeente)||gemeente, lat, lng, luchtfoto, sizeA, sizeB, mA, mB, par, ligging };
+      const ctx = { naam, type, gemeente: (ligging&&ligging.gemeente)||gemeente, lat, lng, luchtfoto, sizeA, sizeB, mA, mB, par, ligging, gebruikers };
 
       if (!wantPdf) {
         // HTML-pagina met printbalk (zoals Betere Lader): klikbare adressen/websites/telefoon, knop → window.print()

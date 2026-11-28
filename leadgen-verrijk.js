@@ -1,5 +1,11 @@
 'use strict';
 // ─── LEAD GENERATOR — VERRIJKEN via Google Places (module leadgen-verrijk.js) ─────────────────────────────────────
+// v1.4.0 (Johan 29-11): WIE GEBRUIKT DE PARKING — POST /api/leadgen/gebruikers {lat,lng,straal?} → Places Nearby Search (New)
+//   rond de parking (standaard 120 m, max. 250 m; parkings zelf uitgesloten): bedrijfsnaam, type, adres, telefoon, website,
+//   aantal Google-reviews (indicatie van bezoek, geen telling). SKU Nearby Search Enterprise: 1 call per parking, 30 d geheugen-
+//   cache, eigen maandlimiet LEADGEN_GEBRUIKERS_MAAND (standaard 900), telt mee in de daglimiet per adviseur. Log
+//   «parking_gebruikers» zonder Google-inhoud. Ook beschikbaar voor andere modules via app.locals.leadgen (destination-rapport):
+//   gebruiker(req) = ingelogd + toegang Lead Generator, gebruikers(u,lat,lng,straal), log(u,details,naam,actie).
 // v1.3.0 (Johan 28-11): CRM-begin — kolommen volgende_actie + actie_datum op leadgen_leads, tabel leadgen_lead_log
 //   (logboek per lead: notities per datum + automatische regels bij status/actie-wijziging). GET/POST /api/leadgen/lead/:id/log.
 //   Lijst: ?todo=1 = actie gepland t/m vandaag (sortering op actie_datum). Verrijken met {force:true} (+ eigen zoekterm)
@@ -42,7 +48,7 @@
 //   onbeperkt) · LEADGEN_VERRIJK_MAAND (betaalde calls per kalendermaand, iedereen samen, standaard 950 = binnen het
 //   gratis quotum; 0 = geen limiet) · LEADGEN_VERRIJK=0 zet de knop server-side uit.
 
-const VERSIE = '1.3.0';
+const VERSIE = '1.4.0';
 const APP_ID = 'gemeenteplan';
 const CACHE_TTL = 30 * 24 * 3600 * 1000;
 const CACHE_MAX = 5000;
@@ -52,13 +58,14 @@ module.exports = function mountLeadgenVerrijk(app, deps) {
   const doFetch = deps.fetch || ((u, o) => fetch(u, o));
 
   const CACHE = new Map();             // sleutel → { t, val }
-  const TEL = { solar: 0, maand: null, maandKey: '', dag: {}, dagKey: '', geladen: false, laden: null };
+  const TEL = { geb: 0, solar: 0, maand: null, maandKey: '', dag: {}, dagKey: '', geladen: false, laden: null };
 
   const key = () => process.env.GOOGLE_PLACES_KEY || process.env.GOOGLE_MAPS_KEY || '';
   const dagMax = () => { const v = parseInt(process.env.LEADGEN_VERRIJK_DAG, 10); return isFinite(v) && v >= 0 ? v : 40; };
   const maandMax = () => { const v = parseInt(process.env.LEADGEN_VERRIJK_MAAND, 10); return isFinite(v) && v >= 0 ? v : 950; };
   const uit = () => String(process.env.LEADGEN_VERRIJK || '1') === '0';
   const solarUit = () => String(process.env.LEADGEN_SOLAR || '1') === '0';
+  const gebMax = () => { const v = parseInt(process.env.LEADGEN_GEBRUIKERS_MAAND, 10); return isFinite(v) && v >= 0 ? v : 900; };
   const solarMax = () => { const v = parseInt(process.env.LEADGEN_SOLAR_MAAND, 10); return isFinite(v) && v >= 0 ? v : 1000; };
 
   function nuBrussel() {
@@ -75,18 +82,19 @@ module.exports = function mountLeadgenVerrijk(app, deps) {
     if (TEL.geladen) return;
     if (!TEL.laden) {
       TEL.laden = (async () => {
-        let maand = 0, solar = 0; const dag = {};
+        let maand = 0, solar = 0, geb = 0; const dag = {};
         try {
-          const rijen = await sbRest(`app_activity_log?app_id=eq.${APP_ID}&actie=eq.lead_verrijkt&ts=gte.${encodeURIComponent(maandStartIso(n.maand))}&select=user_id,ts,details&limit=20000`) || [];
+          const rijen = await sbRest(`app_activity_log?app_id=eq.${APP_ID}&actie=in.(lead_verrijkt,parking_gebruikers)&ts=gte.${encodeURIComponent(maandStartIso(n.maand))}&select=user_id,ts,details&limit=20000`) || [];
           for (const r of rijen) {
             const d = r.details || {};
-            if (d.betaald) maand++;
+            if (d.soort === 'gebruikers') { if (d.betaald) geb++; }
+            else if (d.betaald) maand++;
             if (d.solar_betaald) solar++;
             const rd = new Date(r.ts).toLocaleString('sv-SE', { timeZone: 'Europe/Brussels' }).slice(0, 10);
             if (rd === n.dag && !d.cache) dag[r.user_id] = (dag[r.user_id] || 0) + 1;
           }
         } catch (e) { console.warn('[leadgen-verrijk] tellers laden faalde:', e.message); }
-        TEL.maand = maand; TEL.solar = solar; TEL.dag = dag; TEL.geladen = true;
+        TEL.maand = maand; TEL.solar = solar; TEL.geb = geb; TEL.dag = dag; TEL.geladen = true;
       })().finally(() => { TEL.laden = null; });
     }
     await TEL.laden;
@@ -604,6 +612,78 @@ module.exports = function mountLeadgenVerrijk(app, deps) {
     } catch (e) { console.warn('[leadgen-verrijk] csv:', e.message); res.status(502).json({ ok: false, error: 'opslag_fout' }); }
   });
 
+  // ════════════════════════════════════ v1.4.0 WIE GEBRUIKT DE PARKING ════════════════════════════════════
+  const GEB_UIT_TYPES = /^(parking|route|street_address|premise|locality|political|plus_code|postal_code|intersection)$/;
+  async function nearbyNew(k, lat, lng, straal) {
+    const r = await doFetch('https://places.googleapis.com/v1/places:searchNearby', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': k,
+        'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.location,places.types,places.primaryType,places.primaryTypeDisplayName,places.nationalPhoneNumber,places.websiteUri,places.googleMapsUri,places.userRatingCount,places.rating,places.businessStatus' },
+      body: JSON.stringify({ languageCode: 'nl', regionCode: 'BE', maxResultCount: 12, rankPreference: 'DISTANCE', excludedPrimaryTypes: ['parking'],
+        locationRestriction: { circle: { center: { latitude: lat, longitude: lng }, radius: straal } } }),
+    });
+    if (!r.ok) throw new Error(`searchNearby HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    const j = await r.json();
+    return ((j && j.places) || []).filter(p => p.businessStatus !== 'CLOSED_PERMANENTLY' && !GEB_UIT_TYPES.test(p.primaryType || ''))
+      .map(p => {
+        const la = p.location ? p.location.latitude : null, lo = p.location ? p.location.longitude : null;
+        return { place_id: p.id, naam: (p.displayName && p.displayName.text) || null, type: (p.primaryTypeDisplayName && p.primaryTypeDisplayName.text) || null,
+                 adres: p.formattedAddress || null, telefoon: p.nationalPhoneNumber || null, website: p.websiteUri || null, maps: p.googleMapsUri || null,
+                 reviews: p.userRatingCount != null ? +p.userRatingCount : null, score: p.rating != null ? +p.rating : null,
+                 afstand_m: la != null ? afstand(lat, lng, la, lo) : null, lat: la, lng: lo, status: p.businessStatus || null };
+      }).sort((a, b) => (a.afstand_m || 0) - (b.afstand_m || 0)).slice(0, 10);
+  }
+  // Kern (ook voor het destination-rapport): limieten + cache + log. Geeft { ok, lijst, cache, opgehaald } of { ok:false, error, melding }.
+  async function gebruikersOphalen(u, lat, lng, opt) {
+    opt = opt || {};
+    if (uit()) return { ok: false, error: 'uitgeschakeld', melding: 'Verrijken staat tijdelijk uit.' };
+    const k = key(); if (!k) return { ok: false, error: 'geen_key', melding: 'Google Places-sleutel ontbreekt op de server.' };
+    if (!isFinite(lat) || !isFinite(lng) || lat < 49.4 || lat > 51.6 || lng < 2.4 || lng > 6.5) return { ok: false, error: 'coordinaten_buiten_belgie' };
+    const straal = Math.max(40, Math.min(250, Math.round(+opt.straal || 120)));
+    await tellersLaden();
+    const mgr = isManager(u);
+    const ck = `geb|${lat.toFixed(4)},${lng.toFixed(4)}|${straal}`;
+    let hit = cacheGet(ck), cache = !!hit;
+    if (!hit) {
+      if (!mgr && dagMax() && (TEL.dag[u.id] || 0) >= dagMax()) return { ok: false, error: 'daglimiet', melding: `Daglimiet bereikt (${dagMax()} verrijkingen per dag).` };
+      if (gebMax() && TEL.geb >= gebMax()) return { ok: false, error: 'maandlimiet', melding: `Maandlimiet van ${gebMax()} opzoekingen bereikt. Vraag een beheerder om LEADGEN_GEBRUIKERS_MAAND te verhogen.` };
+      TEL.dag[u.id] = (TEL.dag[u.id] || 0) + 1;
+      let lijst;
+      try { lijst = await nearbyNew(k, lat, lng, straal); }
+      catch (e) { TEL.dag[u.id]--; console.warn('[leadgen-verrijk] gebruikers:', e.message); return { ok: false, error: 'places_fout', melding: 'Google gaf een fout. Probeer later opnieuw.' }; }
+      TEL.geb++;
+      hit = { lijst, t: Date.now(), straal }; cacheSet(ck, hit);
+    }
+    await logRij(u, { soort: 'gebruikers', lat: Math.round(lat * 1e5) / 1e5, lng: Math.round(lng * 1e5) / 1e5, straal, aantal: hit.lijst.length,
+                      met_tel: hit.lijst.filter(x => x.telefoon).length, place_ids: hit.lijst.map(x => x.place_id).slice(0, 10),
+                      betaald: !cache, cache, bron: opt.bron || 'kaart', site: opt.site || null, site_id: opt.site_id || null, slug: opt.slug || null, gemeente: opt.gemeente || null },
+                 opt.site || opt.gemeente, 'parking_gebruikers');
+    return { ok: true, lijst: hit.lijst, cache, straal, opgehaald: new Date(hit.t).toISOString() };
+  }
+  app.post('/api/leadgen/gebruikers', async (req, res) => {
+    try {
+      const u = await resolveUser(req);
+      if (!u) return res.status(401).json({ ok: false, error: 'niet_ingelogd' });
+      if (!(await heeftAppToegang(u, APP_ID))) return res.status(403).json({ ok: false, error: 'geen_toegang' });
+      const b = req.body || {};
+      const r = await gebruikersOphalen(u, +b.lat, +b.lng, { straal: b.straal, bron: 'kaart', site: b.site ? String(b.site).slice(0, 200) : null,
+        site_id: b.site_id ? String(b.site_id).slice(0, 80) : null, slug: b.slug ? String(b.slug).slice(0, 80) : null, gemeente: b.gemeente ? String(b.gemeente).slice(0, 80) : null });
+      res.status(r.ok ? 200 : (r.error === 'daglimiet' || r.error === 'maandlimiet' ? 429 : r.error === 'coordinaten_buiten_belgie' ? 400 : 502)).json(Object.assign({ versie: VERSIE }, r));
+    } catch (e) { console.warn('[leadgen-verrijk] gebruikers:', e.message); res.status(502).json({ ok: false, error: 'places_fout' }); }
+  });
+  // Voor andere modules (destination-rapport) — opgezocht op het moment van de aanvraag, dus de mountvolgorde maakt niet uit.
+  app.locals = app.locals || {};
+  app.locals.leadgen = {
+    gebruiker: async (req) => {
+      const u = await resolveUser(req);
+      if (!u) return { status: 401, error: 'niet_ingelogd' };
+      if (!(await heeftAppToegang(u, APP_ID))) return { status: 403, error: 'geen_toegang' };
+      return { u, mgr: isManager(u) };
+    },
+    gebruikers: gebruikersOphalen,
+    log: logRij,
+  };
+
   // Opruimer: Google-inhoud weg na 30 dagen (één PATCH per uur, enkel rijen die nog Google-inhoud hebben).
   async function opruimen() {
     try { await sbRest(`${TABEL}?google=not.is.null&google_tot=lt.${enc(nuIso())}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: { google: null } }); }
@@ -618,7 +698,8 @@ module.exports = function mountLeadgenVerrijk(app, deps) {
     res.json({ ok: true, versie: VERSIE, key: !!key(), uit: uit(), api: _newUit ? 'legacy' : 'new',
                maand: TEL.maandKey, betaald_deze_maand: TEL.maand || 0, maand_max: maandMax() || null,
                dag_max: dagMax(), per_gebruiker_vandaag: TEL.dag, cache: CACHE.size,
-               solar_uit: solarUit(), solar_deze_maand: TEL.solar, solar_max: solarMax() || null });
+               solar_uit: solarUit(), solar_deze_maand: TEL.solar, solar_max: solarMax() || null,
+               gebruikers_deze_maand: TEL.geb, gebruikers_max: gebMax() || null });
   });
 
   console.log(`[leadgen-verrijk] v${VERSIE} gemount — POST /api/leadgen/verrijk`);
