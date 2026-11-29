@@ -1,5 +1,7 @@
 'use strict';
 // ─── ZONNESTUDIE (module solar-studie.js) ─────────────────────────────────────────────────────────────────────────
+// v1.3.0 (Johan 29-11): wie zijn gratis tegoed op heeft en geen betaalkaart heeft, krijgt NIETS meer (ook geen cijfers):
+//   429 {error:'tegoed_op', kaart_nodig:true} vóór elke Google-opzoeking (ook niet uit de cache).
 // v1.2.0 (Johan 29-11): TARIEF — 25 welkomststudies (eenmalig) + 5 gratis per maand per adviseur (met dakbeeld). Daarna
 //   enkel voor wie een betaalkaart registreerde (module betaal-mollie.js): € 1 excl. btw per studie, maandelijks afgerekend.
 //   Zonder kaart na het gratis tegoed: enkel de cijfers, geen dakbeeld, met de melding dat het gratis tegoed op is.
@@ -37,7 +39,7 @@
 //   managers onbeperkt) · ZONNESTUDIE_EXTRA (5 per klik) · ZONNESTUDIE_MAAND_ADVISEUR / ZONNESTUDIE_LAGEN_ADVISEUR (50) · ZONNESTUDIE_LAGEN_MAAND (dataLayers per maand, standaard 900) · ZONNESTUDIE_INZICHT_MAAND
 //   (buildingInsights per maand, standaard 5.000) · ZONNESTUDIE=0 zet de functie uit · ZONNESTUDIE_AC (DC→AC, 0,85).
 
-const VERSIE = '1.2.0';
+const VERSIE = '1.3.0';
 const APP_ID = 'gemeenteplan';
 const DAG30 = 30 * 24 * 3600 * 1000;
 const LAGEN_TTL = 50 * 60 * 1000;
@@ -120,8 +122,8 @@ module.exports = function mountZonnestudie(app, deps) {
   }
   function kaartMelding() {
     const bt = app.locals && app.locals.betaal, p = bt && bt.prijs ? bt.prijs() : 1;
-    return `Uw gratis zonnestudies met dakbeeld zijn op (${welkomMax()} welkom + ${gratisMaand()} per maand). U ziet nog de cijfers. ` +
-      (bt && bt.aan() ? `Registreer een betaalkaart voor dakbeeld en panelen: € ${p.toFixed(2).replace('.', ',')} excl. btw per studie, maandelijks afgerekend.` : 'Betalen met kaart is binnenkort beschikbaar.');
+    return `Uw gratis zonnestudies zijn op (${welkomMax()} welkom + ${gratisMaand()} per maand). ` +
+      (bt && bt.aan() ? `Registreer een betaalkaart om verder te gaan: € ${p.toFixed(2).replace('.', ',')} excl. btw per studie, maandelijks afgerekend.` : 'Betalen met kaart is binnenkort beschikbaar; vraag intussen meer studies aan uw manager.');
   }
   function weiger(u, mgr) {
     const t = stand(u, mgr);
@@ -263,6 +265,8 @@ module.exports = function mountZonnestudie(app, deps) {
       const biKey = `${lat.toFixed(4)},${lng.toFixed(4)}`;
       let gb = cGet(BI, biKey, DAG30), biCache = !!gb, biBetaald = false, tarief = null, kaartNodig = false;
       const nee = () => weiger(u, mgr);
+      if (!mgr && tariefAan() && (await tariefVoor(u, mgr)) === 'cijfers')
+        return res.status(429).json({ ok: false, versie: VERSIE, error: 'tegoed_op', kaart_nodig: true, melding: kaartMelding(), teller: stand(u, mgr) });
       if (!gb) {
         const w0 = nee(); if (w0) return res.status(w0.status).json(Object.assign({ versie: VERSIE }, w0.body));
         if (inzichtMax() && TEL.inzicht >= inzichtMax()) return res.status(429).json({ ok: false, error: 'maandlimiet', melding: `Maandlimiet van ${inzichtMax()} dakopzoekingen bereikt (ZONNESTUDIE_INZICHT_MAAND).` });
