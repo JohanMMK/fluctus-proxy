@@ -1,5 +1,11 @@
 'use strict';
 // ─── ZONNESTUDIE (module solar-studie.js) ─────────────────────────────────────────────────────────────────────────
+// v1.2.0 (Johan 29-11): TARIEF — 25 welkomststudies (eenmalig) + 5 gratis per maand per adviseur (met dakbeeld). Daarna
+//   enkel voor wie een betaalkaart registreerde (module betaal-mollie.js): € 1 excl. btw per studie, maandelijks afgerekend.
+//   Zonder kaart na het gratis tegoed: enkel de cijfers, geen dakbeeld, met de melding dat het gratis tegoed op is.
+//   Elke betaalde opzoeking krijgt details.tarief = welkom | gratis | betalend | cijfers (cache = gratis, geen tarief).
+//   ZONNESTUDIE_WELKOM (25) · ZONNESTUDIE_GRATIS_MAAND (5) · ZONNESTUDIE_TARIEF=0 = alles gratis (terugrol).
+//   app.locals.zonnestudie.betalendTot(totIso) → {user_id: aantal betalende studies vóór die datum} (voor de afrekening).
 // v1.1.0 (Johan 29-11): QUOTUM PER ADVISEUR — 5 nieuwe studies per dag (ZONNESTUDIE_DAG); daarna «➕ 5 extra vandaag»
 //   (POST /api/solar/extra, onbeperkt herhaalbaar) zolang de adviseur deze maand onder 50 studies én 50 dakbeelden blijft
 //   (ZONNESTUDIE_MAAND_ADVISEUR / ZONNESTUDIE_LAGEN_ADVISEUR). Aan 50 → «✉️ Meer aanvragen» (POST /api/solar/meer):
@@ -31,7 +37,7 @@
 //   managers onbeperkt) · ZONNESTUDIE_EXTRA (5 per klik) · ZONNESTUDIE_MAAND_ADVISEUR / ZONNESTUDIE_LAGEN_ADVISEUR (50) · ZONNESTUDIE_LAGEN_MAAND (dataLayers per maand, standaard 900) · ZONNESTUDIE_INZICHT_MAAND
 //   (buildingInsights per maand, standaard 5.000) · ZONNESTUDIE=0 zet de functie uit · ZONNESTUDIE_AC (DC→AC, 0,85).
 
-const VERSIE = '1.1.0';
+const VERSIE = '1.2.0';
 const APP_ID = 'gemeenteplan';
 const DAG30 = 30 * 24 * 3600 * 1000;
 const LAGEN_TTL = 50 * 60 * 1000;
@@ -48,13 +54,16 @@ module.exports = function mountZonnestudie(app, deps) {
   const extraStap = () => num('ZONNESTUDIE_EXTRA', 5);
   const maandAdv = () => num('ZONNESTUDIE_MAAND_ADVISEUR', 50);
   const lagenAdv = () => num('ZONNESTUDIE_LAGEN_ADVISEUR', 50);
+  const welkomMax = () => num('ZONNESTUDIE_WELKOM', 25);
+  const gratisMaand = () => num('ZONNESTUDIE_GRATIS_MAAND', 5);
+  const tariefAan = () => String(process.env.ZONNESTUDIE_TARIEF || '1') !== '0';
   const lagenMax = () => num('ZONNESTUDIE_LAGEN_MAAND', 900);
   const inzichtMax = () => num('ZONNESTUDIE_INZICHT_MAAND', 5000);
   const uit = () => String(process.env.ZONNESTUDIE || '1') === '0';
   const AC = () => { const v = parseFloat(process.env.ZONNESTUDIE_AC); return v > 0.5 && v <= 1 ? v : 0.85; };
 
   const BI = new Map(), DL = new Map(), TOK = new Map();
-  const TEL = { lagen: 0, inzicht: 0, dag: {}, extra: {}, mStud: {}, mLagen: {}, quotum: {}, maandKey: '', dagKey: '', geladen: false, laden: null };
+  const TEL = { lagen: 0, inzicht: 0, dag: {}, extra: {}, mStud: {}, mLagen: {}, quotum: {}, welkom: {}, gratis: {}, betalend: {}, maandKey: '', dagKey: '', geladen: false, laden: null };
   function nuBrussel() { const s = new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Brussels' }); return { dag: s.slice(0, 10), maand: s.slice(0, 7) }; }
   async function tellersLaden() {
     const n = nuBrussel();
@@ -62,7 +71,11 @@ module.exports = function mountZonnestudie(app, deps) {
     if (TEL.dagKey !== n.dag) { TEL.dagKey = n.dag; TEL.dag = {}; TEL.extra = {}; TEL.geladen = false; }
     if (TEL.geladen) return;
     if (!TEL.laden) TEL.laden = (async () => {
-      let lagen = 0, inzicht = 0; const dag = {}, extra = {}, mStud = {}, mLagen = {}, quotum = {};
+      let lagen = 0, inzicht = 0; const dag = {}, extra = {}, mStud = {}, mLagen = {}, quotum = {}, welkom = {}, gratis = {}, betalend = {};
+      try { // welkomststudies: over alle maanden heen
+        const w = await sbRest(`app_activity_log?app_id=eq.${APP_ID}&actie=eq.zonnestudie&details->>tarief=eq.welkom&select=user_id&limit=50000`) || [];
+        for (const r of w) welkom[r.user_id] = (welkom[r.user_id] || 0) + 1;
+      } catch (e) { console.warn('[zonnestudie] welkom laden faalde:', e.message); }
       try {
         const van = new Date(n.maand + '-01T00:00:00+01:00').toISOString();
         const rijen = await sbRest(`app_activity_log?app_id=eq.${APP_ID}&actie=in.(zonnestudie,zonnestudie_extra,zonnestudie_quotum)&ts=gte.${encodeURIComponent(van)}&select=user_id,ts,actie,details&limit=20000`) || [];
@@ -74,9 +87,11 @@ module.exports = function mountZonnestudie(app, deps) {
           if (d.lagen_betaald) { lagen++; mLagen[uid] = (mLagen[uid] || 0) + 1; }
           if (d.inzicht_betaald) inzicht++;
           if (d.lagen_betaald || d.inzicht_betaald) { mStud[uid] = (mStud[uid] || 0) + 1; if (rd === n.dag) dag[uid] = (dag[uid] || 0) + 1; }
+          if (d.tarief === 'gratis') gratis[uid] = (gratis[uid] || 0) + 1;
+          if (d.tarief === 'betalend') betalend[uid] = (betalend[uid] || 0) + 1;
         }
       } catch (e) { console.warn('[zonnestudie] tellers laden faalde:', e.message); }
-      TEL.lagen = lagen; TEL.inzicht = inzicht; TEL.dag = dag; TEL.extra = extra; TEL.mStud = mStud; TEL.mLagen = mLagen; TEL.quotum = quotum; TEL.geladen = true;
+      TEL.lagen = lagen; TEL.inzicht = inzicht; TEL.dag = dag; TEL.extra = extra; TEL.mStud = mStud; TEL.mLagen = mLagen; TEL.quotum = quotum; TEL.welkom = welkom; TEL.gratis = gratis; TEL.betalend = betalend; TEL.geladen = true;
     })().finally(() => { TEL.laden = null; });
     await TEL.laden;
   }
@@ -88,8 +103,25 @@ module.exports = function mountZonnestudie(app, deps) {
     t.maand_vol = !mgr && ((t.maand_max && t.maand >= t.maand_max) || (t.dakbeelden_max && t.dakbeelden >= t.dakbeelden_max));
     t.dag_vol = !mgr && t.dag_max > 0 && t.dag >= t.dag_max;
     t.kan_extra = t.dag_vol && !t.maand_vol;
+    t.tarief_aan = tariefAan() && !mgr;
+    t.welkom_rest = Math.max(0, welkomMax() - (TEL.welkom[id] || 0)); t.welkom_max = welkomMax();
+    t.gratis_rest = Math.max(0, gratisMaand() - (TEL.gratis[id] || 0)); t.gratis_maand = gratisMaand();
+    t.betalend_maand = TEL.betalend[id] || 0;
     if (mgr) { t.dag_max = null; t.maand_max = null; t.dakbeelden_max = null; }
     return t;
+  }
+  async function tariefVoor(u, mgr) {
+    if (mgr || !tariefAan()) return mgr ? 'manager' : 'gratis';
+    if ((TEL.welkom[u.id] || 0) < welkomMax()) return 'welkom';
+    if ((TEL.gratis[u.id] || 0) < gratisMaand()) return 'gratis';
+    const bt = app.locals && app.locals.betaal;
+    if (bt && await bt.actief(u.id)) return 'betalend';
+    return 'cijfers';
+  }
+  function kaartMelding() {
+    const bt = app.locals && app.locals.betaal, p = bt && bt.prijs ? bt.prijs() : 1;
+    return `Uw gratis zonnestudies met dakbeeld zijn op (${welkomMax()} welkom + ${gratisMaand()} per maand). U ziet nog de cijfers. ` +
+      (bt && bt.aan() ? `Registreer een betaalkaart voor dakbeeld en panelen: € ${p.toFixed(2).replace('.', ',')} excl. btw per studie, maandelijks afgerekend.` : 'Betalen met kaart is binnenkort beschikbaar.');
   }
   function weiger(u, mgr) {
     const t = stand(u, mgr);
@@ -229,11 +261,12 @@ module.exports = function mountZonnestudie(app, deps) {
       if (!isFinite(lat) || !isFinite(lng) || lat < 49.4 || lat > 51.6 || lng < 2.4 || lng > 6.5) return res.status(400).json({ ok: false, error: 'coordinaten_buiten_belgie', melding: 'Kies een plek in België.' });
       await tellersLaden();
       const biKey = `${lat.toFixed(4)},${lng.toFixed(4)}`;
-      let gb = cGet(BI, biKey, DAG30), biCache = !!gb, biBetaald = false;
+      let gb = cGet(BI, biKey, DAG30), biCache = !!gb, biBetaald = false, tarief = null, kaartNodig = false;
       const nee = () => weiger(u, mgr);
       if (!gb) {
         const w0 = nee(); if (w0) return res.status(w0.status).json(Object.assign({ versie: VERSIE }, w0.body));
         if (inzichtMax() && TEL.inzicht >= inzichtMax()) return res.status(429).json({ ok: false, error: 'maandlimiet', melding: `Maandlimiet van ${inzichtMax()} dakopzoekingen bereikt (ZONNESTUDIE_INZICHT_MAAND).` });
+        tarief = await tariefVoor(u, mgr);
         try { gb = await gebouwOphalen(k, lat, lng); } catch (e) { console.warn('[zonnestudie] gebouw:', e.message); return res.status(502).json({ ok: false, error: 'google_fout', melding: 'Google gaf een fout bij het dak. Probeer later opnieuw.' }); }
         biBetaald = !!gb.betaald; if (biBetaald) TEL.inzicht++;
         cSet(BI, biKey, gb);
@@ -249,6 +282,7 @@ module.exports = function mountZonnestudie(app, deps) {
       if (dlHit) lagen = Object.assign({}, dlHit, { betaald: false, cache: true });
       else if (lagenMax() && TEL.lagen >= lagenMax()) lagenMelding = `Maandlimiet van ${lagenMax()} dakbeelden bereikt — enkel de cijfers.`;
       else if (biCache && nee()) lagenMelding = nee().body.melding + ' (Enkel de cijfers.)';
+      else if ((tarief || (tarief = await tariefVoor(u, mgr))) === 'cijfers') { lagenMelding = kaartMelding(); kaartNodig = true; }
       else {
         try { lagen = await lagenOphalen(k, gb); } catch (e) { console.warn('[zonnestudie] lagen:', e.message); lagenMelding = 'Dakbeeld niet beschikbaar (Google-fout).'; }
         if (lagen) { lagenBetaald = true; TEL.lagen++; cSet(DL, dlKey, lagen, 500); }
@@ -256,18 +290,22 @@ module.exports = function mountZonnestudie(app, deps) {
       }
       if (biBetaald || lagenBetaald) { TEL.dag[u.id] = (TEL.dag[u.id] || 0) + 1; TEL.mStud[u.id] = (TEL.mStud[u.id] || 0) + 1; }
       if (lagenBetaald) TEL.mLagen[u.id] = (TEL.mLagen[u.id] || 0) + 1;
+      const betaald = biBetaald || lagenBetaald;
+      if (betaald && tarief === 'welkom') TEL.welkom[u.id] = (TEL.welkom[u.id] || 0) + 1;
+      if (betaald && tarief === 'gratis') TEL.gratis[u.id] = (TEL.gratis[u.id] || 0) + 1;
+      if (betaald && tarief === 'betalend') TEL.betalend[u.id] = (TEL.betalend[u.id] || 0) + 1;
       const w = waardePerMwh();
       const maxCfg = gb.configs.length ? gb.configs[gb.configs.length - 1] : [gb.panelen.length, gb.panelen.reduce((a, p) => a + p[4], 0)];
       const kwp = Math.round(maxCfg[0] * gb.paneel_w / 100) / 10, mwh = Math.round(maxCfg[1] * AC() / 100) / 10;
       await logRij(u, { lat: r5(lat), lng: r5(lng), gevonden: true, kwp, mwh, afstand_m: gb.afstand_m,
-        inzicht_betaald: biBetaald, lagen_betaald: lagenBetaald, cache: biCache, bron: b.bron || 'kaart',
+        inzicht_betaald: biBetaald, lagen_betaald: lagenBetaald, cache: biCache, bron: b.bron || 'kaart', tarief: betaald ? tarief : 'cache',
         site: b.naam ? String(b.naam).slice(0, 200) : null, site_id: b.site_id ? String(b.site_id).slice(0, 80) : null,
         slug: b.slug ? String(b.slug).slice(0, 80) : null, gemeente: b.gemeente ? String(b.gemeente).slice(0, 80) : null }, b.naam || b.gemeente);
       res.json({ ok: true, versie: VERSIE, gevonden: true, ac_factor: AC(),
         gebouw: Object.assign({}, gb, { panelen: undefined, configs: undefined, segmenten: undefined }),
         panelen: gb.panelen, configs: gb.configs, segmenten: gb.segmenten,
         max: { panelen: maxCfg[0], kwp, mwh_jaar: mwh },
-        lagen, lagen_melding: lagenMelding, waarde: w,
+        lagen, lagen_melding: lagenMelding, kaart_nodig: kaartNodig, tarief: betaald ? tarief : 'cache', waarde: w,
         teller: Object.assign(stand(u, mgr), { cache: biCache }) });
     } catch (e) { console.warn('[zonnestudie]', e.message); res.status(500).json({ ok: false, error: 'fout', melding: e.message }); }
   });
@@ -286,6 +324,12 @@ module.exports = function mountZonnestudie(app, deps) {
     } catch (e) { res.status(502).json({ ok: false, error: 'fout', melding: e.message }); }
   });
 
+  app.locals.zonnestudie = {
+    betalendTot: async (totIso) => {
+      const rijen = await sbRest(`app_activity_log?app_id=eq.${APP_ID}&actie=eq.zonnestudie&details->>tarief=eq.betalend&ts=lt.${encodeURIComponent(totIso)}&select=user_id&limit=100000`) || [];
+      const o = {}; for (const r of rijen) o[r.user_id] = (o[r.user_id] || 0) + 1; return o;
+    },
+  };
   app.get('/api/solar/teller', async (req, res) => {
     const g0 = await gebruiker(req);
     if (!g0.u) return res.status(g0.status || 401).json({ ok: false, error: g0.error || 'niet_ingelogd' });
