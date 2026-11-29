@@ -1,0 +1,263 @@
+'use strict';
+// ─── ZONNESTUDIE (module solar-studie.js) ─────────────────────────────────────────────────────────────────────────
+// v1.0.0 (Johan 29-11): adviseur kiest een plek (eigen locatie, kaart of luchtfoto) → inschatting PV op het dichtste dak
+//   met Google Solar API + waardering bij 100 % injectie, zonder en met sturing (spot + onbalans).
+//
+// POST /api/solar/studie { lat, lng, naam?, gemeente?, slug?, site_id?, bron? }   (Bearer = Supabase-sessie, toegang Lead Generator)
+//   → { ok, gebouw:{…}, panelen:[[lat,lng,staand,seg,kwhDc],…], configs:[[n,kwhDc],…], segmenten:[…],
+//       lagen:{ rgb, mask, flux, datum, kwaliteit } | null (tokens voor GET /api/solar/tif/:tok),
+//       waarde:{ per_mwh:{ zonder, curtail, sturing }, heatmaps per MWh (24×365) }, teller }
+// GET  /api/solar/tif/:tok  (Bearer) → GeoTIFF-bytes (sleutel blijft op de server)
+// GET  /api/solar/status    (manager) → tellers + limieten
+//
+// Google:
+//   - buildingInsights:findClosest (SKU Building Insights, Essentials: 10.000 gratis/maand, daarna $10/1.000).
+//     Geheugen-cache 30 dagen per plek (± 10 m). NOT_FOUND = gratis.
+//   - dataLayers:get, view IMAGERY_AND_ANNUAL_FLUX_LAYERS (SKU Data Layers, Enterprise: 1.000 gratis/maand, daarna
+//     $75/1.000). De GeoTIFF-links verlopen na ± 1 u → cache 50 min. Downloads via de server (sleutel nooit in de browser).
+// Waardering: zelfde motor als de injectie-optimalisatie (SolarActive) — _analyseerInjectieOptimalisatie met de
+//   marktdata (spot day-ahead + onbalans per kwartier, typische zonnecurve). Lineair in het volume → één keer per MWh
+//   berekend en gecachet; de pagina schaalt mee met het gekozen aantal panelen.
+//   zonder sturing = alles injecteren aan spot − afslag · met sturing = afschakelen bij negatieve injectieprijs +
+//   nomineren/bijsturen op de onbalans (passieve respons, imbalance settlement).
+//
+// ENV: GOOGLE_PLACES_KEY (terugval GOOGLE_MAPS_KEY) · ZONNESTUDIE_DAG (per adviseur per dag, nieuwe plekken, standaard 25;
+//   managers onbeperkt) · ZONNESTUDIE_LAGEN_MAAND (dataLayers per maand, standaard 900) · ZONNESTUDIE_INZICHT_MAAND
+//   (buildingInsights per maand, standaard 5.000) · ZONNESTUDIE=0 zet de functie uit · ZONNESTUDIE_AC (DC→AC, 0,85).
+
+const VERSIE = '1.0.0';
+const APP_ID = 'gemeenteplan';
+const DAG30 = 30 * 24 * 3600 * 1000;
+const LAGEN_TTL = 50 * 60 * 1000;
+
+module.exports = function mountZonnestudie(app, deps) {
+  const { sbRest, isManager, resolveUser } = deps;
+  const doFetch = deps.fetch || ((u, o) => fetch(u, o));
+  const markt = deps.markt || (() => null);
+  const injectie = deps.injectie;
+
+  const key = () => process.env.GOOGLE_PLACES_KEY || process.env.GOOGLE_MAPS_KEY || '';
+  const num = (n, d) => { const v = parseInt(process.env[n], 10); return isFinite(v) && v >= 0 ? v : d; };
+  const dagMax = () => num('ZONNESTUDIE_DAG', 25);
+  const lagenMax = () => num('ZONNESTUDIE_LAGEN_MAAND', 900);
+  const inzichtMax = () => num('ZONNESTUDIE_INZICHT_MAAND', 5000);
+  const uit = () => String(process.env.ZONNESTUDIE || '1') === '0';
+  const AC = () => { const v = parseFloat(process.env.ZONNESTUDIE_AC); return v > 0.5 && v <= 1 ? v : 0.85; };
+
+  const BI = new Map(), DL = new Map(), TOK = new Map();
+  const TEL = { lagen: 0, inzicht: 0, dag: {}, maandKey: '', dagKey: '', geladen: false, laden: null };
+  function nuBrussel() { const s = new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Brussels' }); return { dag: s.slice(0, 10), maand: s.slice(0, 7) }; }
+  async function tellersLaden() {
+    const n = nuBrussel();
+    if (TEL.maandKey !== n.maand) { TEL.maandKey = n.maand; TEL.geladen = false; }
+    if (TEL.dagKey !== n.dag) { TEL.dagKey = n.dag; TEL.dag = {}; TEL.geladen = false; }
+    if (TEL.geladen) return;
+    if (!TEL.laden) TEL.laden = (async () => {
+      let lagen = 0, inzicht = 0; const dag = {};
+      try {
+        const van = new Date(n.maand + '-01T00:00:00+01:00').toISOString();
+        const rijen = await sbRest(`app_activity_log?app_id=eq.${APP_ID}&actie=eq.zonnestudie&ts=gte.${encodeURIComponent(van)}&select=user_id,ts,details&limit=20000`) || [];
+        for (const r of rijen) {
+          const d = r.details || {};
+          if (d.lagen_betaald) lagen++;
+          if (d.inzicht_betaald) inzicht++;
+          const rd = new Date(r.ts).toLocaleString('sv-SE', { timeZone: 'Europe/Brussels' }).slice(0, 10);
+          if (rd === n.dag && (d.lagen_betaald || d.inzicht_betaald)) dag[r.user_id] = (dag[r.user_id] || 0) + 1;
+        }
+      } catch (e) { console.warn('[zonnestudie] tellers laden faalde:', e.message); }
+      TEL.lagen = lagen; TEL.inzicht = inzicht; TEL.dag = dag; TEL.geladen = true;
+    })().finally(() => { TEL.laden = null; });
+    await TEL.laden;
+  }
+  function cGet(m, k, ttl) { const h = m.get(k); if (!h) return null; if (Date.now() - h.t > ttl) { m.delete(k); return null; } return h.v; }
+  function cSet(m, k, v, max) { if (m.size >= (max || 3000)) m.delete(m.keys().next().value); m.set(k, { t: Date.now(), v }); }
+  function afstand(aLat, aLon, bLat, bLon) {
+    const R = 6371000, t = Math.PI / 180, dLa = (bLat - aLat) * t, dLo = (bLon - aLon) * t;
+    const h = Math.sin(dLa / 2) ** 2 + Math.cos(aLat * t) * Math.cos(bLat * t) * Math.sin(dLo / 2) ** 2;
+    return Math.round(2 * R * Math.asin(Math.sqrt(h)));
+  }
+  const r5 = x => Math.round(x * 1e6) / 1e6;
+
+  // ── buildingInsights (dichtste gebouw) → compacte vorm voor de pagina
+  async function gebouwOphalen(k, lat, lng) {
+    for (const q of ['HIGH', 'MEDIUM', 'LOW']) {
+      const u = `https://solar.googleapis.com/v1/buildingInsights:findClosest?location.latitude=${lat}&location.longitude=${lng}&requiredQuality=${q}&key=${k}`;
+      const r = await doFetch(u);
+      if (r.status === 404) continue;
+      if (!r.ok) throw new Error(`buildingInsights HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
+      const j = await r.json();
+      const sp = j.solarPotential || {};
+      const panelen = (sp.solarPanels || []).map(p => [r5(p.center.latitude), r5(p.center.longitude), p.orientation === 'PORTRAIT' ? 1 : 0, p.segmentIndex || 0, Math.round((+p.yearlyEnergyDcKwh || 0) * 10) / 10]);
+      const cf = (sp.solarPanelConfigs || []).map(c => [+c.panelsCount || 0, Math.round(+c.yearlyEnergyDcKwh || 0)]);
+      const segmenten = (sp.roofSegmentStats || []).map(s => ({ azimut: Math.round(+s.azimuthDegrees || 0), helling: Math.round(+s.pitchDegrees || 0),
+        m2: Math.round((s.stats && +s.stats.areaMeters2) || 0), lat: s.center ? r5(s.center.latitude) : null, lng: s.center ? r5(s.center.longitude) : null }));
+      const c = j.center || {}, d = j.imageryDate || {}, bb = j.boundingBox || {};
+      return {
+        gevonden: panelen.length > 0, betaald: true, kwaliteit: j.imageryQuality || q, naam: j.name || null,
+        centrum: c.latitude != null ? [r5(c.latitude), r5(c.longitude)] : null,
+        kader: bb.sw ? [[r5(bb.sw.latitude), r5(bb.sw.longitude)], [r5(bb.ne.latitude), r5(bb.ne.longitude)]] : null,
+        afstand_m: c.latitude != null ? afstand(lat, lng, c.latitude, c.longitude) : null,
+        beeld: d.year ? `${d.year}-${String(d.month || 1).padStart(2, '0')}` : null,
+        paneel_w: +sp.panelCapacityWatts || 400, paneel_h_m: +sp.panelHeightMeters || 1.879, paneel_b_m: +sp.panelWidthMeters || 1.045,
+        paneel_levensduur: +sp.panelLifetimeYears || 20,
+        dak_m2: sp.wholeRoofStats ? Math.round(+sp.wholeRoofStats.areaMeters2 || 0) : null,
+        zonuren_max: sp.maxSunshineHoursPerYear != null ? Math.round(+sp.maxSunshineHoursPerYear) : null,
+        panelen, configs: cf, segmenten,
+      };
+    }
+    return { gevonden: false, betaald: false };
+  }
+
+  // ── dataLayers (luchtfoto, dakmasker, jaarlijkse instraling) → tokens voor de proxy
+  async function lagenOphalen(k, g) {
+    const c = g.centrum; if (!c) return null;
+    let rad = 40;
+    if (g.kader) { const [[sLa, sLo], [nLa, nLo]] = g.kader; rad = afstand(sLa, sLo, nLa, nLo) / 2 + 8; }
+    rad = Math.max(20, Math.min(100, Math.round(rad)));
+    const pix = rad > 60 ? 0.5 : 0.25;
+    for (const q of ['HIGH', 'MEDIUM', 'LOW']) {
+      const u = `https://solar.googleapis.com/v1/dataLayers:get?location.latitude=${c[0]}&location.longitude=${c[1]}&radiusMeters=${rad}&view=IMAGERY_AND_ANNUAL_FLUX_LAYERS&requiredQuality=${q}&pixelSizeMeters=${pix}&key=${k}`;
+      const r = await doFetch(u);
+      if (r.status === 404) continue;
+      if (!r.ok) throw new Error(`dataLayers HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
+      const j = await r.json();
+      const d = j.imageryDate || {};
+      const tok = url => { if (!url) return null; const t = require('crypto').randomBytes(12).toString('hex'); TOK.set(t, { url, t: Date.now() }); return t; };
+      return { rgb: tok(j.rgbUrl), mask: tok(j.maskUrl), flux: tok(j.annualFluxUrl), straal_m: rad, pixel_m: pix,
+               datum: d.year ? `${d.year}-${String(d.month || 1).padStart(2, '0')}` : null, kwaliteit: j.imageryQuality || q, betaald: true };
+    }
+    return null;
+  }
+
+  // ── waardering per MWh geïnjecteerd (zelfde motor als SolarActive), gecachet zolang de marktdata dezelfde is
+  let WAARDE = null;
+  function waardePerMwh() {
+    const M = markt();
+    if (!M || !Array.isArray(M.spot_q) || !M.spot_q.length || typeof injectie !== 'function') return null;
+    const sleutel = `${M.van}|${M.tot}|${M.spot_q.length}`;
+    if (WAARDE && WAARDE.sleutel === sleutel) return WAARDE.v;
+    const REF = 100; // MWh — lineair, daarna per MWh
+    const a = injectie(M, { pv_kwp: REF * 1000 / 900, injectie_mwh_jaar: REF, afname_mwh_jaar: 0 });
+    const o = a.opbrengst_jaar || {}, h = a.heatmaps || {};
+    const per = x => Math.round((x || 0) / REF * 100) / 100;
+    const N = (h.uren || 24) * (h.dagen || 365);
+    const zonder = new Array(N), met = new Array(N);
+    for (let i = 0; i < N; i++) {
+      const b = (h.netto_injectie_eur || [])[i] || 0;
+      zonder[i] = Math.round(b / REF * 1e4) / 1e4;
+      met[i] = Math.round((b + ((h.bespaard_curtail_eur || [])[i] || 0) + ((h.verdiend_onbalans_eur || [])[i] || 0)) / REF * 1e4) / 1e4;
+    }
+    // productie-heatmap (kWh per MWh/jaar) uit dezelfde zonnecurve (2025-kalender, kwartieren)
+    const sn = (M.solar_norm && M.solar_norm.length === 35040) ? M.solar_norm : null;
+    const prod = new Array(N).fill(0);
+    if (sn) {
+      let s = 0; for (let i = 0; i < 35040; i++) s += +sn[i] || 0;
+      for (let i = 0; i < 35040; i++) { const dag = Math.floor(i / 96), uur = Math.floor((i % 96) / 4); if (dag < 365) prod[uur * 365 + dag] += (+sn[i] || 0) / (s || 1) * 1000; }
+      for (let i = 0; i < N; i++) prod[i] = Math.round(prod[i] * 1000) / 1000;
+    }
+    const v = {
+      per_mwh: { zonder: per(o.vandaag_spot_eur), curtail: per(o.met_curtail_eur), sturing: per(o.met_curtail_onbalans_eur) },
+      afslag_eur_mwh: a.payback ? a.payback.injectie_afslag_eur_mwh : null,
+      periode: a.periode ? { van: a.periode.van, tot: a.periode.tot } : null,
+      heatmaps: { uren: h.uren || 24, dagen: h.dagen || 365, productie_kwh: prod, zonder_eur: zonder, sturing_eur: met },
+    };
+    WAARDE = { sleutel, v };
+    return v;
+  }
+
+  async function gebruiker(req) {
+    const lg = app.locals && app.locals.leadgen;
+    if (lg && lg.gebruiker) return lg.gebruiker(req);
+    const u = await resolveUser(req);
+    return u ? { u, mgr: isManager(u) } : { status: 401, error: 'niet_ingelogd' };
+  }
+  async function logRij(u, details, naam) {
+    const lg = app.locals && app.locals.leadgen;
+    try {
+      if (lg && lg.log) return await lg.log(u, details, naam, 'zonnestudie');
+      await sbRest('app_activity_log', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: { user_id: u.id, app_id: APP_ID, actie: 'zonnestudie', klant_naam: naam || null, details } });
+    } catch (e) { console.warn('[zonnestudie] log faalde:', e.message); }
+  }
+
+  app.post('/api/solar/studie', async (req, res) => {
+    try {
+      const g0 = await gebruiker(req);
+      if (!g0.u) return res.status(g0.status || 401).json({ ok: false, error: g0.error || 'niet_ingelogd' });
+      const u = g0.u, mgr = g0.mgr;
+      if (uit()) return res.status(503).json({ ok: false, error: 'uitgeschakeld', melding: 'De zonnestudie staat tijdelijk uit.' });
+      const k = key(); if (!k) return res.status(503).json({ ok: false, error: 'geen_key', melding: 'Google-sleutel ontbreekt op de server.' });
+      const b = req.body || {};
+      const lat = +b.lat, lng = +b.lng;
+      if (!isFinite(lat) || !isFinite(lng) || lat < 49.4 || lat > 51.6 || lng < 2.4 || lng > 6.5) return res.status(400).json({ ok: false, error: 'coordinaten_buiten_belgie', melding: 'Kies een plek in België.' });
+      await tellersLaden();
+      const biKey = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+      let gb = cGet(BI, biKey, DAG30), biCache = !!gb, biBetaald = false;
+      const dagVol = () => !mgr && dagMax() && (TEL.dag[u.id] || 0) >= dagMax();
+      if (!gb) {
+        if (dagVol()) return res.status(429).json({ ok: false, error: 'daglimiet', melding: `Daglimiet bereikt (${dagMax()} nieuwe zonnestudies per dag).` });
+        if (inzichtMax() && TEL.inzicht >= inzichtMax()) return res.status(429).json({ ok: false, error: 'maandlimiet', melding: `Maandlimiet van ${inzichtMax()} dakopzoekingen bereikt (ZONNESTUDIE_INZICHT_MAAND).` });
+        try { gb = await gebouwOphalen(k, lat, lng); } catch (e) { console.warn('[zonnestudie] gebouw:', e.message); return res.status(502).json({ ok: false, error: 'google_fout', melding: 'Google gaf een fout bij het dak. Probeer later opnieuw.' }); }
+        biBetaald = !!gb.betaald; if (biBetaald) TEL.inzicht++;
+        cSet(BI, biKey, gb);
+      }
+      if (!gb.gevonden) {
+        await logRij(u, { lat: r5(lat), lng: r5(lng), gevonden: false, inzicht_betaald: biBetaald, cache: biCache, bron: b.bron || 'kaart' }, b.naam || b.gemeente);
+        return res.json({ ok: true, versie: VERSIE, gevonden: false, melding: 'Google heeft voor deze plek geen dakgegevens. Klik op een ander gebouw.' });
+      }
+      // lagen (luchtfoto + instraling)
+      let lagen = null, lagenBetaald = false, lagenMelding = null;
+      const dlKey = gb.naam || biKey;
+      const dlHit = cGet(DL, dlKey, LAGEN_TTL);
+      if (dlHit) lagen = Object.assign({}, dlHit, { betaald: false, cache: true });
+      else if (lagenMax() && TEL.lagen >= lagenMax()) lagenMelding = `Maandlimiet van ${lagenMax()} dakbeelden bereikt — enkel de cijfers.`;
+      else if (biCache && dagVol()) lagenMelding = `Daglimiet bereikt (${dagMax()}) — enkel de cijfers.`;
+      else {
+        try { lagen = await lagenOphalen(k, gb); } catch (e) { console.warn('[zonnestudie] lagen:', e.message); lagenMelding = 'Dakbeeld niet beschikbaar (Google-fout).'; }
+        if (lagen) { lagenBetaald = true; TEL.lagen++; cSet(DL, dlKey, lagen, 500); }
+        else if (!lagenMelding) lagenMelding = 'Google heeft voor dit dak geen beeldlagen.';
+      }
+      if ((biBetaald || lagenBetaald)) TEL.dag[u.id] = (TEL.dag[u.id] || 0) + 1;
+      const w = waardePerMwh();
+      const maxCfg = gb.configs.length ? gb.configs[gb.configs.length - 1] : [gb.panelen.length, gb.panelen.reduce((a, p) => a + p[4], 0)];
+      const kwp = Math.round(maxCfg[0] * gb.paneel_w / 100) / 10, mwh = Math.round(maxCfg[1] * AC() / 100) / 10;
+      await logRij(u, { lat: r5(lat), lng: r5(lng), gevonden: true, kwp, mwh, afstand_m: gb.afstand_m,
+        inzicht_betaald: biBetaald, lagen_betaald: lagenBetaald, cache: biCache, bron: b.bron || 'kaart',
+        site: b.naam ? String(b.naam).slice(0, 200) : null, site_id: b.site_id ? String(b.site_id).slice(0, 80) : null,
+        slug: b.slug ? String(b.slug).slice(0, 80) : null, gemeente: b.gemeente ? String(b.gemeente).slice(0, 80) : null }, b.naam || b.gemeente);
+      res.json({ ok: true, versie: VERSIE, gevonden: true, ac_factor: AC(),
+        gebouw: Object.assign({}, gb, { panelen: undefined, configs: undefined, segmenten: undefined }),
+        panelen: gb.panelen, configs: gb.configs, segmenten: gb.segmenten,
+        max: { panelen: maxCfg[0], kwp, mwh_jaar: mwh },
+        lagen, lagen_melding: lagenMelding, waarde: w,
+        teller: { dag: TEL.dag[u.id] || 0, dag_max: mgr ? null : dagMax(), cache: biCache } });
+    } catch (e) { console.warn('[zonnestudie]', e.message); res.status(500).json({ ok: false, error: 'fout', melding: e.message }); }
+  });
+
+  app.get('/api/solar/tif/:tok', async (req, res) => {
+    try {
+      const g0 = await gebruiker(req);
+      if (!g0.u) return res.status(g0.status || 401).json({ ok: false, error: g0.error || 'niet_ingelogd' });
+      const h = TOK.get(String(req.params.tok || ''));
+      if (!h || Date.now() - h.t > LAGEN_TTL) return res.status(410).json({ ok: false, error: 'verlopen', melding: 'Dakbeeld verlopen — bereken opnieuw.' });
+      const k = key();
+      const r = await doFetch(h.url + (h.url.includes('?') ? '&' : '?') + 'key=' + k);
+      if (!r.ok) return res.status(502).json({ ok: false, error: 'google_fout', status: r.status });
+      const buf = Buffer.from(await r.arrayBuffer());
+      res.set('content-type', 'image/tiff'); res.set('cache-control', 'private, max-age=1800'); res.send(buf);
+    } catch (e) { res.status(502).json({ ok: false, error: 'fout', melding: e.message }); }
+  });
+
+  app.get('/api/solar/status', async (req, res) => {
+    const u = await resolveUser(req);
+    if (!isManager(u)) return res.status(403).json({ ok: false, error: 'alleen voor managers' });
+    await tellersLaden();
+    res.json({ ok: true, versie: VERSIE, key: !!key(), uit: uit(), maand: TEL.maandKey, lagen_deze_maand: TEL.lagen, lagen_max: lagenMax() || null,
+      inzicht_deze_maand: TEL.inzicht, inzicht_max: inzichtMax() || null, dag_max: dagMax(), per_gebruiker_vandaag: TEL.dag,
+      cache: { gebouwen: BI.size, lagen: DL.size }, waarde: !!waardePerMwh() });
+  });
+
+  // tokens opruimen
+  const tm = setInterval(() => { const n = Date.now(); for (const [t, h] of TOK) if (n - h.t > LAGEN_TTL) TOK.delete(t); }, 10 * 60 * 1000); if (tm.unref) tm.unref();
+  console.log(`[zonnestudie] v${VERSIE} gemount — POST /api/solar/studie`);
+  return { VERSIE, waardePerMwh };
+};
