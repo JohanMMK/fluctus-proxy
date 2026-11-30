@@ -203,7 +203,8 @@ module.exports = function mountZonnestudie(app, deps) {
     let c = g.centrum; if (!c) return null;
     let rad = 40;
     if (g.kader) { const [[sLa, sLo], [nLa, nLo]] = g.kader; rad = afstand(sLa, sLo, nLa, nLo) / 2 + (buren ? 35 : 8); }   // v1.7.0: buren → ruimer
-    if (zicht) { c = [r5((zicht.s + zicht.n) / 2), r5((zicht.w + zicht.e) / 2)]; rad = Math.max(afstand(zicht.s, c[1], zicht.n, c[1]), afstand(c[0], zicht.w, c[0], zicht.e)) / 2 + 5; }   // v1.10.0: het kaartbeeld
+    if (zicht) { const radG = rad, cg = c; c = [r5((zicht.s + zicht.n) / 2), r5((zicht.w + zicht.e) / 2)];   // v1.10.0: het kaartbeeld, en minstens het gebouw + 35 m
+      rad = Math.max(Math.max(afstand(zicht.s, c[1], zicht.n, c[1]), afstand(c[0], zicht.w, c[0], zicht.e)) / 2 + 5, afstand(c[0], c[1], cg[0], cg[1]) + radG); }
     rad = Math.max(20, Math.min(zicht ? 175 : 100, Math.round(rad)));
     const pix = rad > 60 ? 0.5 : 0.25;
     for (const q of ['HIGH', 'MEDIUM', 'LOW']) {
