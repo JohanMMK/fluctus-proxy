@@ -4,6 +4,8 @@
 //   jaar 1–4, dag/nacht per type → kost zonder sturing, met sturing (spot) en met sturing + PV, % km van PV, % PV naar het net,
 //   minimale aansluiting (loadfactor 30 %, logistiek 70 %). Tarief via de postcode (deps.laadTarief), voertuigen uit de EK-config.
 //   naar-compas neemt ook het wagenpark en de laadresultaten mee.
+// v1.11.0 (Johan 30-11): GROTE SITES — kaartbeeld tot 600 m: straal 175–300 m → view IMAGERY_AND_ANNUAL_FLUX_LAYERS (Google laat boven
+//   175 m geen maand-/uurlagen toe; de app valt terug op jaarinstraling × maandaandeel, zonder uurschaduw), pixel 0,5 m.
 // v1.10.0 (Johan 30-11): studie met zicht {s,w,n,e} (het kaartbeeld dat de adviseur vastlegde) → het dakbeeld dekt dat hele beeld:
 //   midden = midden van het beeld, straal = halve breedte/hoogte + 5 m (20–175 m; boven 175 m geen maand-/uurlagen bij Google), pixel 0,5 m
 //   boven 60 m. lagen.centrum gaat mee voor de overlay.
@@ -65,7 +67,7 @@
 //   managers onbeperkt) · ZONNESTUDIE_EXTRA (5 per klik) · ZONNESTUDIE_MAAND_ADVISEUR / ZONNESTUDIE_LAGEN_ADVISEUR (50) · ZONNESTUDIE_LAGEN_MAAND (dataLayers per maand, standaard 900) · ZONNESTUDIE_INZICHT_MAAND
 //   (buildingInsights per maand, standaard 5.000) · ZONNESTUDIE=0 zet de functie uit · ZONNESTUDIE_AC (DC→AC, 0,85).
 
-const VERSIE = '1.10.0';
+const VERSIE = '1.11.0';
 const APP_ID = 'gemeenteplan';
 const DAG30 = 30 * 24 * 3600 * 1000;
 const LAGEN_TTL = 50 * 60 * 1000;
@@ -205,10 +207,10 @@ module.exports = function mountZonnestudie(app, deps) {
     if (g.kader) { const [[sLa, sLo], [nLa, nLo]] = g.kader; rad = afstand(sLa, sLo, nLa, nLo) / 2 + (buren ? 35 : 8); }   // v1.7.0: buren → ruimer
     if (zicht) { const radG = rad, cg = c; c = [r5((zicht.s + zicht.n) / 2), r5((zicht.w + zicht.e) / 2)];   // v1.10.0: het kaartbeeld, en minstens het gebouw + 35 m
       rad = Math.max(Math.max(afstand(zicht.s, c[1], zicht.n, c[1]), afstand(c[0], zicht.w, c[0], zicht.e)) / 2 + 5, afstand(c[0], c[1], cg[0], cg[1]) + radG); }
-    rad = Math.max(20, Math.min(zicht ? 175 : 100, Math.round(rad)));
-    const pix = rad > 60 ? 0.5 : 0.25;
+    rad = Math.max(20, Math.min(zicht ? 300 : 100, Math.round(rad)));
+    const pix = rad > 60 ? 0.5 : 0.25, view = rad > 175 ? 'IMAGERY_AND_ANNUAL_FLUX_LAYERS' : 'FULL_LAYERS';   // v1.11.0
     for (const q of ['HIGH', 'MEDIUM', 'LOW']) {
-      const u = `https://solar.googleapis.com/v1/dataLayers:get?location.latitude=${c[0]}&location.longitude=${c[1]}&radiusMeters=${rad}&view=FULL_LAYERS&requiredQuality=${q}&pixelSizeMeters=${pix}&key=${k}`;
+      const u = `https://solar.googleapis.com/v1/dataLayers:get?location.latitude=${c[0]}&location.longitude=${c[1]}&radiusMeters=${rad}&view=${view}&requiredQuality=${q}&pixelSizeMeters=${pix}&key=${k}`;
       const r = await doFetch(u);
       if (r.status === 404) continue;
       if (!r.ok) throw new Error(`dataLayers HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
