@@ -4,6 +4,8 @@
 //   jaar 1–4, dag/nacht per type → kost zonder sturing, met sturing (spot) en met sturing + PV, % km van PV, % PV naar het net,
 //   minimale aansluiting (loadfactor 30 %, logistiek 70 %). Tarief via de postcode (deps.laadTarief), voertuigen uit de EK-config.
 //   naar-compas neemt ook het wagenpark en de laadresultaten mee.
+// v1.13.0 (Johan 30-11): naar-compas met doel:'beterladen' → laadproject in Betere Lader (deps.naarBeterLader): wagens Y1–Y4,
+//   zon + legplan, adviseur = eigenaar. De klant laadt in Betere Lader zijn afrekening op (jaarverbruik + toegangsvermogen).
 // v1.12.0 (Johan 30-11): kaartbeeld tot 1 km: straal ≤ 175 m 0,5 m + maand/uur · ≤ 350 m 0,5 m jaarlagen · ≤ 500 m 1 m jaarlagen
 //   (Google: straal ≤ pixel × 1000; boven 175 m geen maand-/uurlagen). Kost = 1 dakbeeld per scan, ongeacht de grootte.
 // v1.11.0 (Johan 30-11): GROTE SITES — kaartbeeld tot 600 m: straal 175–300 m → view IMAGERY_AND_ANNUAL_FLUX_LAYERS (Google laat boven
@@ -69,7 +71,7 @@
 //   managers onbeperkt) · ZONNESTUDIE_EXTRA (5 per klik) · ZONNESTUDIE_MAAND_ADVISEUR / ZONNESTUDIE_LAGEN_ADVISEUR (50) · ZONNESTUDIE_LAGEN_MAAND (dataLayers per maand, standaard 900) · ZONNESTUDIE_INZICHT_MAAND
 //   (buildingInsights per maand, standaard 5.000) · ZONNESTUDIE=0 zet de functie uit · ZONNESTUDIE_AC (DC→AC, 0,85).
 
-const VERSIE = '1.12.1';
+const VERSIE = '1.13.0';
 const APP_ID = 'gemeenteplan';
 const DAG30 = 30 * 24 * 3600 * 1000;
 const LAGEN_TTL = 50 * 60 * 1000;
@@ -453,6 +455,13 @@ module.exports = function mountZonnestudie(app, deps) {
         if (G.length) z.legplan.geometrie = { panelen: G.map(q => Array.isArray(q) ? [r6(+q[0] || 0), r6(+q[1] || 0), q[2] ? 1 : 0, String(q[3] == null ? '' : q[3]).slice(0, 8),
           Math.round((+q[4] || 0) * 1e4) / 1e4, Math.round((+q[5] || 0) * 1000) / 1000, Math.round((+q[6] || 0) * 1000) / 1000, Math.round((+q[7] || 0) * 10) / 10, String(q[8] || '').slice(0, 2)] : null).filter(Boolean) };
       } } catch (e) { console.warn('[zonnestudie] legplan:', e.message); }
+      if (b.doel === 'beterladen') {   // v1.13.0
+        if (typeof deps.naarBeterLader !== 'function') return res.status(503).json({ ok: false, error: 'niet_beschikbaar', melding: 'Betere Lader is niet beschikbaar.' });
+        let rb; try { rb = await deps.naarBeterLader(g0.u, z); }
+        catch (e) { if (e && e.status) return res.status(e.status).json({ ok: false, error: 'beterladen', melding: e.message }); throw e; }
+        await logRijActie(g0.u, 'zonnescan_naar_beterladen', { lat: z.lat, lng: z.lng, kwp: z.kwp, project_id: rb && rb.project_id, naam: z.naam || null });
+        return res.json(Object.assign({ ok: true, versie: VERSIE }, rb));
+      }
       const pid = String(b.project_id || '').trim().slice(0, 40);
       if (pid && typeof deps.koppelCompas !== 'function') return res.status(503).json({ ok: false, error: 'niet_beschikbaar', melding: 'Koppelen is niet beschikbaar.' });
       let r;
