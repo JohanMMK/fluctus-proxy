@@ -69,7 +69,7 @@
 //   managers onbeperkt) · ZONNESTUDIE_EXTRA (5 per klik) · ZONNESTUDIE_MAAND_ADVISEUR / ZONNESTUDIE_LAGEN_ADVISEUR (50) · ZONNESTUDIE_LAGEN_MAAND (dataLayers per maand, standaard 900) · ZONNESTUDIE_INZICHT_MAAND
 //   (buildingInsights per maand, standaard 5.000) · ZONNESTUDIE=0 zet de functie uit · ZONNESTUDIE_AC (DC→AC, 0,85).
 
-const VERSIE = '1.12.0';
+const VERSIE = '1.12.1';
 const APP_ID = 'gemeenteplan';
 const DAG30 = 30 * 24 * 3600 * 1000;
 const LAGEN_TTL = 50 * 60 * 1000;
@@ -471,7 +471,7 @@ module.exports = function mountZonnestudie(app, deps) {
       if (uit()) return res.status(503).json({ ok: false, error: 'uitgeschakeld' });
       const k = key(); if (!k) return res.status(503).json({ ok: false, error: 'geen_key' });
       const b = req.body || {}, uitsluit = new Set((Array.isArray(b.uitsluit) ? b.uitsluit : []).map(x => String(x || '')).filter(Boolean));
-      const punten = (Array.isArray(b.punten) ? b.punten : []).slice(0, 12).map(p => [+(p && p[0]), +(p && p[1])])
+      const punten = (Array.isArray(b.punten) ? b.punten : []).slice(0, 16).map(p => [+(p && p[0]), +(p && p[1])])
         .filter(p => isFinite(p[0]) && isFinite(p[1]) && p[0] > 49.4 && p[0] < 51.6 && p[1] > 2.4 && p[1] < 6.5);
       await tellersLaden();
       const uitL = [], gezien = new Set(); let betaald = 0, cache = 0;
