@@ -4,6 +4,9 @@
 //   jaar 1–4, dag/nacht per type → kost zonder sturing, met sturing (spot) en met sturing + PV, % km van PV, % PV naar het net,
 //   minimale aansluiting (loadfactor 30 %, logistiek 70 %). Tarief via de postcode (deps.laadTarief), voertuigen uit de EK-config.
 //   naar-compas neemt ook het wagenpark en de laadresultaten mee.
+// v1.15.0 (Johan 30-11): ENERGIE-BEZOEK — POST /api/solar/bezoek (projectnummer bij de locatie), POST /api/solar/bezoek/staat
+//   (scan-staat bij het project), GET /api/solar/projecten?q= (lijst voor de app), GET /api/solar/project/:pid (één project openen).
+//   naar-compas {doel:'afrekening', project_id} gebruikt het bezoekproject.
 // v1.14.0 (Johan 30-11): naar-compas met doel:'afrekening' → EK-dossier(s) + mailconcept naar de boekhouder (deps.afrekening): onderwerp
 //   «Afrekeningsfacturen voor analyse — FLX-…», cc dossier@; de inbound koppelt het antwoord met de facturen aan het dossier.
 // v1.13.0 (Johan 30-11): naar-compas met doel:'beterladen' → laadproject in Betere Lader (deps.naarBeterLader): wagens Y1–Y4,
@@ -73,7 +76,7 @@
 //   managers onbeperkt) · ZONNESTUDIE_EXTRA (5 per klik) · ZONNESTUDIE_MAAND_ADVISEUR / ZONNESTUDIE_LAGEN_ADVISEUR (50) · ZONNESTUDIE_LAGEN_MAAND (dataLayers per maand, standaard 900) · ZONNESTUDIE_INZICHT_MAAND
 //   (buildingInsights per maand, standaard 5.000) · ZONNESTUDIE=0 zet de functie uit · ZONNESTUDIE_AC (DC→AC, 0,85).
 
-const VERSIE = '1.14.0';
+const VERSIE = '1.15.0';
 const APP_ID = 'gemeenteplan';
 const DAG30 = 30 * 24 * 3600 * 1000;
 const LAGEN_TTL = 50 * 60 * 1000;
@@ -459,6 +462,7 @@ module.exports = function mountZonnestudie(app, deps) {
       } } catch (e) { console.warn('[zonnestudie] legplan:', e.message); }
       if (b.doel === 'afrekening') {   // v1.14.0
         if (typeof deps.afrekening !== 'function') return res.status(503).json({ ok: false, error: 'niet_beschikbaar', melding: 'Afrekening opvragen is niet beschikbaar.' });
+        const pidA = String(b.project_id || '').trim().toUpperCase().slice(0, 40); if (pidA) z.project_id = pidA;   // v1.15.0: bezoekproject
         let ra; try { ra = await deps.afrekening(g0.u, z); }
         catch (e) { if (e && e.status) return res.status(e.status).json({ ok: false, error: 'afrekening', melding: e.message }); throw e; }
         await logRijActie(g0.u, 'zonnescan_afrekening', { lat: z.lat, lng: z.lng, kwp: z.kwp, project_id: ra && ra.project_id, naam: z.naam || null });
@@ -480,6 +484,19 @@ module.exports = function mountZonnestudie(app, deps) {
       res.json(Object.assign({ ok: true, versie: VERSIE }, r));
     } catch (e) { console.warn('[zonnestudie] naar-compas:', e.message); res.status(500).json({ ok: false, error: 'fout', melding: e.message }); }
   });
+
+  // v1.15.0: ENERGIE-BEZOEK
+  const bzRoute = (methode, pad, fn) => app[methode](pad, async (req, res) => {
+    try { const g0 = await gebruiker(req); if (!g0.u) return res.status(g0.status || 401).json({ ok: false, error: g0.error || 'niet_ingelogd' });
+      if (typeof deps[fn] !== 'function') return res.status(503).json({ ok: false, error: 'niet_beschikbaar' });
+      const arg = methode === 'get' ? (req.params.pid || String(req.query.q || '').slice(0, 120)) : (req.body || {});
+      const r = await deps[fn](g0.u, arg);
+      res.json(Array.isArray(r) ? { ok: true, versie: VERSIE, projecten: r } : Object.assign({ ok: true, versie: VERSIE }, r));
+    } catch (e) { if (e && e.status) return res.status(e.status).json({ ok: false, error: 'bezoek', melding: e.message }); console.warn('[zonnestudie] ' + pad + ':', e.message); res.status(500).json({ ok: false, error: 'fout', melding: e.message }); } });
+  bzRoute('post', '/api/solar/bezoek', 'bezoek');
+  bzRoute('post', '/api/solar/bezoek/staat', 'bezoekStaat');
+  bzRoute('get', '/api/solar/projecten', 'projecten');
+  bzRoute('get', '/api/solar/project/:pid', 'project');
 
   // v1.7.0: gebouwen naast het hoofdgebouw (punten = daken uit het masker, door de app gevonden)
   app.post('/api/solar/gebouwen', async (req, res) => {
