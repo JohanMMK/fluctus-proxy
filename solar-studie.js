@@ -4,6 +4,8 @@
 //   jaar 1–4, dag/nacht per type → kost zonder sturing, met sturing (spot) en met sturing + PV, % km van PV, % PV naar het net,
 //   minimale aansluiting (loadfactor 30 %, logistiek 70 %). Tarief via de postcode (deps.laadTarief), voertuigen uit de EK-config.
 //   naar-compas neemt ook het wagenpark en de laadresultaten mee.
+// v1.9.0 (Johan 30-11): legplan.beeldset (grijs dakbeeld JPEG + panelen in pixels + helling/richting + kWh/kWp per maand per paneel)
+//   → EC-tab Legplan (dag laten lopen) en het rapport (middag januari / juli).
 // v1.8.0 (Johan 30-11): naar-compas neemt het LEGPLAN mee (kWp, MWh, curve kWp→MWh, per dakvlak, panelen-geometrie) → server
 //   bewaart het bij het dossier als PV-resultaat van de analyse (pv_legplan).
 // v1.7.0 (Johan 30-11): SITE MET MEERDERE GEBOUWEN (boerderij, loodsen): studie met buren:true haalt het dakbeeld ruimer op
@@ -60,7 +62,7 @@
 //   managers onbeperkt) · ZONNESTUDIE_EXTRA (5 per klik) · ZONNESTUDIE_MAAND_ADVISEUR / ZONNESTUDIE_LAGEN_ADVISEUR (50) · ZONNESTUDIE_LAGEN_MAAND (dataLayers per maand, standaard 900) · ZONNESTUDIE_INZICHT_MAAND
 //   (buildingInsights per maand, standaard 5.000) · ZONNESTUDIE=0 zet de functie uit · ZONNESTUDIE_AC (DC→AC, 0,85).
 
-const VERSIE = '1.8.0';
+const VERSIE = '1.9.0';
 const APP_ID = 'gemeenteplan';
 const DAG30 = 30 * 24 * 3600 * 1000;
 const LAGEN_TTL = 50 * 60 * 1000;
@@ -429,6 +431,12 @@ module.exports = function mountZonnestudie(app, deps) {
           dakvlakken: (Array.isArray(L.dakvlakken) ? L.dakvlakken : []).slice(0, 80).map(d => ({ naam: String((d && d.naam) || '').slice(0, 60), type: d && d.type === 'ow' ? 'ow' : 'hellend',
             gebouw: Math.round(n(d && d.gebouw, 0, 50) || 0), azimut: Math.round(n(d && d.azimut, -360, 720) || 0), helling: Math.round(n(d && d.helling, 0, 90) || 0),
             panelen: Math.round(n(d && d.panelen, 0, 100000) || 0), kwp: r1(n(d && d.kwp, 0, 100000) || 0), mwh: r1(n(d && d.mwh, 0, 1e6) || 0), kwh_kwp: Math.round(n(d && d.kwh_kwp, 0, 2000) || 0) })) };
+        const BS = L.beeldset;
+        if (BS && typeof BS === 'object' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(String(BS.beeld || '')) && String(BS.beeld).length < 4e6 && Array.isArray(BS.panelen)) {
+          z.legplan.beeldset = { v: 1, w: Math.round(n(BS.w, 1, 5000) || 1), h: Math.round(n(BS.h, 1, 5000) || 1), beeld: String(BS.beeld), lat: n(BS.lat, 49, 52), lon: n(BS.lon, 2, 7),
+            m_px: n(BS.m_px, 0.001, 10), kwp: n(BS.kwp, 0, 100000), paneel_w: n(BS.paneel_w, 100, 1000), ac: n(BS.ac, 0.5, 1),
+            panelen: BS.panelen.slice(0, 20000).map(q => Array.isArray(q) && q.length >= 23 ? q.slice(0, 23).map((v, i) => i === 10 ? (v === 'O' || v === 'W' ? v : '') : Math.round((+v || 0) * 10) / 10) : null).filter(Boolean) };
+        }
         const G = L.geometrie && Array.isArray(L.geometrie.panelen) ? L.geometrie.panelen.slice(0, 20000) : [];
         if (G.length) z.legplan.geometrie = { panelen: G.map(q => Array.isArray(q) ? [r6(+q[0] || 0), r6(+q[1] || 0), q[2] ? 1 : 0, String(q[3] == null ? '' : q[3]).slice(0, 8),
           Math.round((+q[4] || 0) * 1e4) / 1e4, Math.round((+q[5] || 0) * 1000) / 1000, Math.round((+q[6] || 0) * 1000) / 1000, Math.round((+q[7] || 0) * 10) / 10, String(q[8] || '').slice(0, 2)] : null).filter(Boolean) };
