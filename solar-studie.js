@@ -4,6 +4,10 @@
 //   jaar 1–4, dag/nacht per type → kost zonder sturing, met sturing (spot) en met sturing + PV, % km van PV, % PV naar het net,
 //   minimale aansluiting (loadfactor 30 %, logistiek 70 %). Tarief via de postcode (deps.laadTarief), voertuigen uit de EK-config.
 //   naar-compas neemt ook het wagenpark en de laadresultaten mee.
+// v1.7.0 (Johan 30-11): SITE MET MEERDERE GEBOUWEN (boerderij, loodsen): studie met buren:true haalt het dakbeeld ruimer op
+//   (straal = gebouw + 35 m, max 100 m) zodat de daken ernaast in het masker zitten; POST /api/solar/gebouwen { punten } geeft per
+//   punt het dichtste Google-gebouw (buildingInsights, 30 dagen cache, ontdubbeld op naam). De app legt per gebouw een legplan en
+//   telt de gebouwen die aan staan op tot één dak. Geen extra studie op de teller; enkel extra dakopzoekingen (Essentials).
 // v1.6.0 (Johan 30-11): naar-compas met project_id = BESTAAND EK-dossier aanvullen (deps.koppelCompas); GET /api/solar/dossiers?q=
 //   (zoeken op naam, enkel dossiers die de gebruiker mag openen); POST /api/solar/ec-teaser = indicatieve EK-analyse (deps.ecTeaser):
 //   €/MWh nu / met zon + batterij en €/100 km nu / best case, zonder onbalans. De aannames blijven op de server.
@@ -54,7 +58,7 @@
 //   managers onbeperkt) · ZONNESTUDIE_EXTRA (5 per klik) · ZONNESTUDIE_MAAND_ADVISEUR / ZONNESTUDIE_LAGEN_ADVISEUR (50) · ZONNESTUDIE_LAGEN_MAAND (dataLayers per maand, standaard 900) · ZONNESTUDIE_INZICHT_MAAND
 //   (buildingInsights per maand, standaard 5.000) · ZONNESTUDIE=0 zet de functie uit · ZONNESTUDIE_AC (DC→AC, 0,85).
 
-const VERSIE = '1.6.0';
+const VERSIE = '1.7.0';
 const APP_ID = 'gemeenteplan';
 const DAG30 = 30 * 24 * 3600 * 1000;
 const LAGEN_TTL = 50 * 60 * 1000;
@@ -188,10 +192,10 @@ module.exports = function mountZonnestudie(app, deps) {
   }
 
   // ── dataLayers (luchtfoto, dakmasker, jaarlijkse instraling) → tokens voor de proxy
-  async function lagenOphalen(k, g) {
+  async function lagenOphalen(k, g, buren) {
     const c = g.centrum; if (!c) return null;
     let rad = 40;
-    if (g.kader) { const [[sLa, sLo], [nLa, nLo]] = g.kader; rad = afstand(sLa, sLo, nLa, nLo) / 2 + 8; }
+    if (g.kader) { const [[sLa, sLo], [nLa, nLo]] = g.kader; rad = afstand(sLa, sLo, nLa, nLo) / 2 + (buren ? 35 : 8); }   // v1.7.0: buren → ruimer
     rad = Math.max(20, Math.min(100, Math.round(rad)));
     const pix = rad > 60 ? 0.5 : 0.25;
     for (const q of ['HIGH', 'MEDIUM', 'LOW']) {
@@ -297,7 +301,7 @@ module.exports = function mountZonnestudie(app, deps) {
       }
       // lagen (luchtfoto + instraling)
       let lagen = null, lagenBetaald = false, lagenMelding = null;
-      const dlKey = gb.naam || biKey;
+      const buren = !!b.buren, dlKey = (gb.naam || biKey) + (buren ? '|buren' : '');
       let dlHit = cGet(DL, dlKey, LAGEN_TTL);
       if (dlHit && !Object.prototype.hasOwnProperty.call(dlHit, 'maand') && b.vol) dlHit = null;   // v1.4.0: oude cache zonder maandlagen
       if (dlHit) lagen = Object.assign({}, dlHit, { betaald: false, cache: true });
@@ -305,7 +309,7 @@ module.exports = function mountZonnestudie(app, deps) {
       else if (biCache && nee()) lagenMelding = nee().body.melding + ' (Enkel de cijfers.)';
       else if ((tarief || (tarief = await tariefVoor(u, mgr))) === 'cijfers') { lagenMelding = kaartMelding(); kaartNodig = true; }
       else {
-        try { lagen = await lagenOphalen(k, gb); } catch (e) { console.warn('[zonnestudie] lagen:', e.message); lagenMelding = 'Dakbeeld niet beschikbaar (Google-fout).'; }
+        try { lagen = await lagenOphalen(k, gb, buren); } catch (e) { console.warn('[zonnestudie] lagen:', e.message); lagenMelding = 'Dakbeeld niet beschikbaar (Google-fout).'; }
         if (lagen) { lagenBetaald = true; TEL.lagen++; cSet(DL, dlKey, lagen, 500); }
         else if (!lagenMelding) lagenMelding = 'Google heeft voor dit dak geen beeldlagen.';
       }
@@ -423,6 +427,42 @@ module.exports = function mountZonnestudie(app, deps) {
     } catch (e) { console.warn('[zonnestudie] naar-compas:', e.message); res.status(500).json({ ok: false, error: 'fout', melding: e.message }); }
   });
 
+  // v1.7.0: gebouwen naast het hoofdgebouw (punten = daken uit het masker, door de app gevonden)
+  app.post('/api/solar/gebouwen', async (req, res) => {
+    try {
+      const g0 = await gebruiker(req);
+      if (!g0.u) return res.status(g0.status || 401).json({ ok: false, error: g0.error || 'niet_ingelogd' });
+      if (uit()) return res.status(503).json({ ok: false, error: 'uitgeschakeld' });
+      const k = key(); if (!k) return res.status(503).json({ ok: false, error: 'geen_key' });
+      const b = req.body || {}, uitsluit = new Set((Array.isArray(b.uitsluit) ? b.uitsluit : []).map(x => String(x || '')).filter(Boolean));
+      const punten = (Array.isArray(b.punten) ? b.punten : []).slice(0, 12).map(p => [+(p && p[0]), +(p && p[1])])
+        .filter(p => isFinite(p[0]) && isFinite(p[1]) && p[0] > 49.4 && p[0] < 51.6 && p[1] > 2.4 && p[1] < 6.5);
+      await tellersLaden();
+      const uitL = [], gezien = new Set(); let betaald = 0, cache = 0;
+      for (const [la, lo] of punten) {
+        const bk = `${la.toFixed(4)},${lo.toFixed(4)}`;
+        let gb = cGet(BI, bk, DAG30);
+        if (gb) cache++;
+        else {
+          if (inzichtMax() && TEL.inzicht >= inzichtMax()) break;
+          try { gb = await gebouwOphalen(k, la, lo); } catch (e) { console.warn('[zonnestudie] gebouwen:', e.message); continue; }
+          if (gb.betaald) { TEL.inzicht++; betaald++; }
+          cSet(BI, bk, gb);
+        }
+        if (!gb || !gb.gevonden || !gb.naam || uitsluit.has(gb.naam) || gezien.has(gb.naam)) continue;
+        // het punt moet op (of vlak naast) dat gebouw liggen — anders gaf Google een ander gebouw verderop
+        if (gb.kader) { const [[sLa, sLo], [nLa, nLo]] = gb.kader, m = 4 / 111320, mo = m / Math.cos(la * Math.PI / 180);
+          if (la < sLa - m || la > nLa + m || lo < sLo - mo || lo > nLo + mo) continue; }
+        gezien.add(gb.naam);
+        const maxCfg = gb.configs.length ? gb.configs[gb.configs.length - 1] : [gb.panelen.length, gb.panelen.reduce((a, p) => a + p[4], 0)];
+        uitL.push({ naam: gb.naam, centrum: gb.centrum, kader: gb.kader, dak_m2: gb.dak_m2, beeld: gb.beeld, kwaliteit: gb.kwaliteit,
+          panelen: gb.panelen, configs: gb.configs, segmenten: gb.segmenten,
+          max: { panelen: maxCfg[0], kwp: Math.round(maxCfg[0] * gb.paneel_w / 100) / 10, mwh_jaar: Math.round(maxCfg[1] * AC() / 100) / 10 } });
+      }
+      if (betaald) await logRijActie(g0.u, 'zonnestudie_gebouwen', { punten: punten.length, gevonden: uitL.length, inzicht_betaald: betaald, cache });
+      res.json({ ok: true, versie: VERSIE, gebouwen: uitL });
+    } catch (e) { console.warn('[zonnestudie] gebouwen:', e.message); res.status(500).json({ ok: false, error: 'fout', melding: e.message }); }
+  });
   // v1.6.0: dossiers zoeken op naam (koppelen vanuit de zonnescan)
   app.get('/api/solar/dossiers', async (req, res) => {
     try {
