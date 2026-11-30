@@ -4,6 +4,8 @@
 //   jaar 1–4, dag/nacht per type → kost zonder sturing, met sturing (spot) en met sturing + PV, % km van PV, % PV naar het net,
 //   minimale aansluiting (loadfactor 30 %, logistiek 70 %). Tarief via de postcode (deps.laadTarief), voertuigen uit de EK-config.
 //   naar-compas neemt ook het wagenpark en de laadresultaten mee.
+// v1.8.0 (Johan 30-11): naar-compas neemt het LEGPLAN mee (kWp, MWh, curve kWp→MWh, per dakvlak, panelen-geometrie) → server
+//   bewaart het bij het dossier als PV-resultaat van de analyse (pv_legplan).
 // v1.7.0 (Johan 30-11): SITE MET MEERDERE GEBOUWEN (boerderij, loodsen): studie met buren:true haalt het dakbeeld ruimer op
 //   (straal = gebouw + 35 m, max 100 m) zodat de daken ernaast in het masker zitten; POST /api/solar/gebouwen { punten } geeft per
 //   punt het dichtste Google-gebouw (buildingInsights, 30 dagen cache, ontdubbeld op naam). De app legt per gebouw een legplan en
@@ -58,7 +60,7 @@
 //   managers onbeperkt) · ZONNESTUDIE_EXTRA (5 per klik) · ZONNESTUDIE_MAAND_ADVISEUR / ZONNESTUDIE_LAGEN_ADVISEUR (50) · ZONNESTUDIE_LAGEN_MAAND (dataLayers per maand, standaard 900) · ZONNESTUDIE_INZICHT_MAAND
 //   (buildingInsights per maand, standaard 5.000) · ZONNESTUDIE=0 zet de functie uit · ZONNESTUDIE_AC (DC→AC, 0,85).
 
-const VERSIE = '1.7.0';
+const VERSIE = '1.8.0';
 const APP_ID = 'gemeenteplan';
 const DAG30 = 30 * 24 * 3600 * 1000;
 const LAGEN_TTL = 50 * 60 * 1000;
@@ -417,6 +419,20 @@ module.exports = function mountZonnestudie(app, deps) {
       try { if (b.vloot && typeof b.vloot === 'object') { const v = {}; ['personenwagen', 'bestelwagen', 'vrachtwagen'].forEach(k => { const a = Array.isArray(b.vloot[k]) ? b.vloot[k] : []; v[k] = [0, 1, 2, 3].map(i => Math.max(0, Math.min(5000, Math.round(+a[i] || 0)))); }); z.vloot = v; }
         if (b.venster && typeof b.venster === 'object') { z.venster = {}; ['personenwagen', 'bestelwagen', 'vrachtwagen'].forEach(k => { z.venster[k] = b.venster[k] === 'dag' ? 'dag' : 'nacht'; }); }
         if (b.laden && Array.isArray(b.laden.jaren)) { const t = JSON.stringify(b.laden); if (t.length < 20000) z.laden = JSON.parse(t); } } catch (e) {}
+      try { const L = b.legplan; if (L && typeof L === 'object' && n(L.kwp, 0, 100000) > 0) {   // v1.8.0: legplan
+        const r1 = x => Math.round(x * 10) / 10, r6 = x => Math.round(x * 1e6) / 1e6;
+        z.legplan = { kwp: r1(n(L.kwp, 0, 100000)), mwh: r1(n(L.mwh, 0, 1e6) || 0), panelen: Math.round(n(L.panelen, 0, 100000) || 0),
+          kwp_max: r1(n(L.kwp_max, 0, 100000) || 0), mwh_max: r1(n(L.mwh_max, 0, 1e6) || 0), kwh_kwp: Math.round(n(L.kwh_kwp, 0, 2000) || 0),
+          gebouwen: Math.round(n(L.gebouwen, 0, 50) || 1), beeld: String(L.beeld || '').slice(0, 10) || null, tekst: String(L.tekst || '').slice(0, 300),
+          paneel: L.paneel && typeof L.paneel === 'object' ? { w: n(L.paneel.w, 100, 1000), h_m: n(L.paneel.h_m, 0.5, 3), b_m: n(L.paneel.b_m, 0.3, 2) } : null,
+          curve: (Array.isArray(L.curve) ? L.curve : []).slice(0, 120).map(c => [r1(n(c && c[0], 0, 100000) || 0), r1(n(c && c[1], 0, 1e6) || 0)]).filter(c => c[0] > 0),
+          dakvlakken: (Array.isArray(L.dakvlakken) ? L.dakvlakken : []).slice(0, 80).map(d => ({ naam: String((d && d.naam) || '').slice(0, 60), type: d && d.type === 'ow' ? 'ow' : 'hellend',
+            gebouw: Math.round(n(d && d.gebouw, 0, 50) || 0), azimut: Math.round(n(d && d.azimut, -360, 720) || 0), helling: Math.round(n(d && d.helling, 0, 90) || 0),
+            panelen: Math.round(n(d && d.panelen, 0, 100000) || 0), kwp: r1(n(d && d.kwp, 0, 100000) || 0), mwh: r1(n(d && d.mwh, 0, 1e6) || 0), kwh_kwp: Math.round(n(d && d.kwh_kwp, 0, 2000) || 0) })) };
+        const G = L.geometrie && Array.isArray(L.geometrie.panelen) ? L.geometrie.panelen.slice(0, 20000) : [];
+        if (G.length) z.legplan.geometrie = { panelen: G.map(q => Array.isArray(q) ? [r6(+q[0] || 0), r6(+q[1] || 0), q[2] ? 1 : 0, String(q[3] == null ? '' : q[3]).slice(0, 8),
+          Math.round((+q[4] || 0) * 1e4) / 1e4, Math.round((+q[5] || 0) * 1000) / 1000, Math.round((+q[6] || 0) * 1000) / 1000, Math.round((+q[7] || 0) * 10) / 10, String(q[8] || '').slice(0, 2)] : null).filter(Boolean) };
+      } } catch (e) { console.warn('[zonnestudie] legplan:', e.message); }
       const pid = String(b.project_id || '').trim().slice(0, 40);
       if (pid && typeof deps.koppelCompas !== 'function') return res.status(503).json({ ok: false, error: 'niet_beschikbaar', melding: 'Koppelen is niet beschikbaar.' });
       let r;
