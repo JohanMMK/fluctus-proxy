@@ -1,5 +1,9 @@
 'use strict';
 // ─── ZONNESTUDIE (module solar-studie.js) ─────────────────────────────────────────────────────────────────────────
+// v1.5.0 (Johan 30-11): ZONNESCAN-APP + LADEN ZONDER FACTUUR — POST /api/solar/laden (module laadscan.js): wagenpark ×
+//   jaar 1–4, dag/nacht per type → kost zonder sturing, met sturing (spot) en met sturing + PV, % km van PV, % PV naar het net,
+//   minimale aansluiting (loadfactor 30 %, logistiek 70 %). Tarief via de postcode (deps.laadTarief), voertuigen uit de EK-config.
+//   naar-compas neemt ook het wagenpark en de laadresultaten mee.
 // v1.4.0 (Johan 30-11): ZONNESCAN (smartphone, /apps/zonnescan.html):
 //   - dataLayers view FULL_LAYERS (zelfde SKU Data Layers): extra tokens lagen.maand (monthlyFlux, 12 banden, 0,5 m) en
 //     lagen.schaduw[12] (hourlyShade per maand, 24 banden × bitmasker per dag, 1 m) → instraling per uur en per maand.
@@ -47,7 +51,7 @@
 //   managers onbeperkt) · ZONNESTUDIE_EXTRA (5 per klik) · ZONNESTUDIE_MAAND_ADVISEUR / ZONNESTUDIE_LAGEN_ADVISEUR (50) · ZONNESTUDIE_LAGEN_MAAND (dataLayers per maand, standaard 900) · ZONNESTUDIE_INZICHT_MAAND
 //   (buildingInsights per maand, standaard 5.000) · ZONNESTUDIE=0 zet de functie uit · ZONNESTUDIE_AC (DC→AC, 0,85).
 
-const VERSIE = '1.4.0';
+const VERSIE = '1.5.0';
 const APP_ID = 'gemeenteplan';
 const DAG30 = 30 * 24 * 3600 * 1000;
 const LAGEN_TTL = 50 * 60 * 1000;
@@ -363,6 +367,27 @@ module.exports = function mountZonnestudie(app, deps) {
     } catch (e) { console.warn('[zonnestudie] waarde-kwartier:', e.message); res.status(500).json({ ok: false, error: 'fout', melding: e.message }); }
   });
 
+  // ── v1.5.0: laden zonder factuur (laadscan.js)
+  const laadscan = require('./laadscan.js');
+  let EVC = null;
+  async function evConfig() { if (EVC && Date.now() - EVC.t < 600000) return EVC.v; let v = null; try { v = deps.evConfig ? await deps.evConfig() : null; } catch (e) {} EVC = { t: Date.now(), v }; return v; }
+  app.post('/api/solar/laden', async (req, res) => {
+    try {
+      const g0 = await gebruiker(req);
+      if (!g0.u) return res.status(g0.status || 401).json({ ok: false, error: g0.error || 'niet_ingelogd' });
+      const M = markt(); if (!M || !Array.isArray(M.spot_q) || !M.spot_q.length) return res.status(503).json({ ok: false, error: 'geen_markt', melding: 'Marktdata nog niet geladen op de server.' });
+      const b = req.body || {}, cfg = await evConfig();
+      let tarief = null, geschat = false;
+      const lt = (sp) => { try { return deps.laadTarief ? deps.laadTarief(String(b.adres || ''), sp) : null; } catch (e) { return null; } };
+      tarief = lt('LS'); if (!tarief) { tarief = deps.laadTarief ? (() => { try { return deps.laadTarief('2000', 'LS'); } catch (e) { return null; } })() : null; geschat = true; }
+      const ctx = { markt: M, evTypes: cfg && cfg.ev_types, diesel_eur_l: cfg && cfg.diesel_eur_l, tarief, tarief_geschat: geschat, tariefVar: require('./bl-ruimte.js').tariefVar, afslag: 11 };
+      let r = laadscan.bereken(b, ctx);
+      const maxKva = Math.max(0, ...r.jaren.map(j => +j.aansluiting_kva || 0));
+      if (maxKva >= 250) { const tm = lt('MS') || (deps.laadTarief ? deps.laadTarief('2000', 'MS') : null); if (tm) { ctx.tarief = tm; r = laadscan.bereken(b, ctx); } }
+      res.json(Object.assign({ ok: true, versie: VERSIE }, r));
+    } catch (e) { console.warn('[zonnestudie] laden:', e.message); res.status(500).json({ ok: false, error: 'fout', melding: e.message }); }
+  });
+
   // ── v1.4.0: overdracht naar Energie-Compas (nieuw dossier, adviseur = aanvrager)
   app.post('/api/solar/naar-compas', async (req, res) => {
     try {
@@ -381,6 +406,10 @@ module.exports = function mountZonnestudie(app, deps) {
         eur: b.eur && typeof b.eur === 'object' ? { zonder: n(b.eur.zonder, -1e8, 1e8), spot: n(b.eur.spot, -1e8, 1e8), sturing: n(b.eur.sturing, -1e8, 1e8) } : null,
         per_mwh: b.per_mwh && typeof b.per_mwh === 'object' ? { zonder: n(b.per_mwh.zonder, -1e4, 1e4), spot: n(b.per_mwh.spot, -1e4, 1e4), sturing: n(b.per_mwh.sturing, -1e4, 1e4) } : null,
         beeld: String(b.beeld || '').slice(0, 20) || null };
+      // v1.5.0: wagenpark + laadresultaten (compact)
+      try { if (b.vloot && typeof b.vloot === 'object') { const v = {}; ['personenwagen', 'bestelwagen', 'vrachtwagen'].forEach(k => { const a = Array.isArray(b.vloot[k]) ? b.vloot[k] : []; v[k] = [0, 1, 2, 3].map(i => Math.max(0, Math.min(5000, Math.round(+a[i] || 0)))); }); z.vloot = v; }
+        if (b.venster && typeof b.venster === 'object') { z.venster = {}; ['personenwagen', 'bestelwagen', 'vrachtwagen'].forEach(k => { z.venster[k] = b.venster[k] === 'dag' ? 'dag' : 'nacht'; }); }
+        if (b.laden && Array.isArray(b.laden.jaren)) { const t = JSON.stringify(b.laden); if (t.length < 20000) z.laden = JSON.parse(t); } } catch (e) {}
       const r = await deps.naarCompas(g0.u, z);
       await logRijActie(g0.u, 'zonnescan_naar_compas', { lat: z.lat, lng: z.lng, kwp: z.kwp, kwp_max: z.kwp_max, mwh: z.mwh, project_id: r && r.project_id, naam: z.naam || null });
       res.json(Object.assign({ ok: true, versie: VERSIE }, r));
