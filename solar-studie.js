@@ -4,6 +4,9 @@
 //   jaar 1–4, dag/nacht per type → kost zonder sturing, met sturing (spot) en met sturing + PV, % km van PV, % PV naar het net,
 //   minimale aansluiting (loadfactor 30 %, logistiek 70 %). Tarief via de postcode (deps.laadTarief), voertuigen uit de EK-config.
 //   naar-compas neemt ook het wagenpark en de laadresultaten mee.
+// v1.10.0 (Johan 30-11): studie met zicht {s,w,n,e} (het kaartbeeld dat de adviseur vastlegde) → het dakbeeld dekt dat hele beeld:
+//   midden = midden van het beeld, straal = halve breedte/hoogte + 5 m (20–175 m; boven 175 m geen maand-/uurlagen bij Google), pixel 0,5 m
+//   boven 60 m. lagen.centrum gaat mee voor de overlay.
 // v1.9.0 (Johan 30-11): legplan.beeldset (grijs dakbeeld JPEG + panelen in pixels + helling/richting + kWh/kWp per maand per paneel)
 //   → EC-tab Legplan (dag laten lopen) en het rapport (middag januari / juli).
 // v1.8.0 (Johan 30-11): naar-compas neemt het LEGPLAN mee (kWp, MWh, curve kWp→MWh, per dakvlak, panelen-geometrie) → server
@@ -62,7 +65,7 @@
 //   managers onbeperkt) · ZONNESTUDIE_EXTRA (5 per klik) · ZONNESTUDIE_MAAND_ADVISEUR / ZONNESTUDIE_LAGEN_ADVISEUR (50) · ZONNESTUDIE_LAGEN_MAAND (dataLayers per maand, standaard 900) · ZONNESTUDIE_INZICHT_MAAND
 //   (buildingInsights per maand, standaard 5.000) · ZONNESTUDIE=0 zet de functie uit · ZONNESTUDIE_AC (DC→AC, 0,85).
 
-const VERSIE = '1.9.0';
+const VERSIE = '1.10.0';
 const APP_ID = 'gemeenteplan';
 const DAG30 = 30 * 24 * 3600 * 1000;
 const LAGEN_TTL = 50 * 60 * 1000;
@@ -196,11 +199,12 @@ module.exports = function mountZonnestudie(app, deps) {
   }
 
   // ── dataLayers (luchtfoto, dakmasker, jaarlijkse instraling) → tokens voor de proxy
-  async function lagenOphalen(k, g, buren) {
-    const c = g.centrum; if (!c) return null;
+  async function lagenOphalen(k, g, buren, zicht) {
+    let c = g.centrum; if (!c) return null;
     let rad = 40;
     if (g.kader) { const [[sLa, sLo], [nLa, nLo]] = g.kader; rad = afstand(sLa, sLo, nLa, nLo) / 2 + (buren ? 35 : 8); }   // v1.7.0: buren → ruimer
-    rad = Math.max(20, Math.min(100, Math.round(rad)));
+    if (zicht) { c = [r5((zicht.s + zicht.n) / 2), r5((zicht.w + zicht.e) / 2)]; rad = Math.max(afstand(zicht.s, c[1], zicht.n, c[1]), afstand(c[0], zicht.w, c[0], zicht.e)) / 2 + 5; }   // v1.10.0: het kaartbeeld
+    rad = Math.max(20, Math.min(zicht ? 175 : 100, Math.round(rad)));
     const pix = rad > 60 ? 0.5 : 0.25;
     for (const q of ['HIGH', 'MEDIUM', 'LOW']) {
       const u = `https://solar.googleapis.com/v1/dataLayers:get?location.latitude=${c[0]}&location.longitude=${c[1]}&radiusMeters=${rad}&view=FULL_LAYERS&requiredQuality=${q}&pixelSizeMeters=${pix}&key=${k}`;
@@ -210,7 +214,7 @@ module.exports = function mountZonnestudie(app, deps) {
       const j = await r.json();
       const d = j.imageryDate || {};
       const tok = url => { if (!url) return null; const t = require('crypto').randomBytes(12).toString('hex'); TOK.set(t, { url, t: Date.now() }); return t; };
-      return { rgb: tok(j.rgbUrl), mask: tok(j.maskUrl), flux: tok(j.annualFluxUrl), straal_m: rad, pixel_m: pix,
+      return { rgb: tok(j.rgbUrl), mask: tok(j.maskUrl), flux: tok(j.annualFluxUrl), straal_m: rad, pixel_m: pix, centrum: c,
                maand: tok(j.monthlyFluxUrl), schaduw: Array.isArray(j.hourlyShadeUrls) && j.hourlyShadeUrls.length === 12 ? j.hourlyShadeUrls.map(tok) : null,   // v1.4.0
                datum: d.year ? `${d.year}-${String(d.month || 1).padStart(2, '0')}` : null, kwaliteit: j.imageryQuality || q, betaald: true };
     }
@@ -305,7 +309,10 @@ module.exports = function mountZonnestudie(app, deps) {
       }
       // lagen (luchtfoto + instraling)
       let lagen = null, lagenBetaald = false, lagenMelding = null;
-      const buren = !!b.buren, dlKey = (gb.naam || biKey) + (buren ? '|buren' : '');
+      const buren = !!b.buren;
+      let zicht = null; try { const z0 = b.zicht; if (z0 && [z0.s, z0.w, z0.n, z0.e].every(v => isFinite(+v))) { const zz = { s: +z0.s, w: +z0.w, n: +z0.n, e: +z0.e };
+        if (zz.n > zz.s && zz.e > zz.w && zz.n - zz.s < 0.02 && zz.e - zz.w < 0.03 && lat >= zz.s && lat <= zz.n && lng >= zz.w && lng <= zz.e) zicht = zz; } } catch (e) {}
+      const dlKey = (gb.naam || biKey) + (buren ? '|buren' : '') + (zicht ? '|z' + [zicht.s, zicht.w, zicht.n, zicht.e].map(v => v.toFixed(4)).join(',') : '');
       let dlHit = cGet(DL, dlKey, LAGEN_TTL);
       if (dlHit && !Object.prototype.hasOwnProperty.call(dlHit, 'maand') && b.vol) dlHit = null;   // v1.4.0: oude cache zonder maandlagen
       if (dlHit) lagen = Object.assign({}, dlHit, { betaald: false, cache: true });
@@ -313,7 +320,7 @@ module.exports = function mountZonnestudie(app, deps) {
       else if (biCache && nee()) lagenMelding = nee().body.melding + ' (Enkel de cijfers.)';
       else if ((tarief || (tarief = await tariefVoor(u, mgr))) === 'cijfers') { lagenMelding = kaartMelding(); kaartNodig = true; }
       else {
-        try { lagen = await lagenOphalen(k, gb, buren); } catch (e) { console.warn('[zonnestudie] lagen:', e.message); lagenMelding = 'Dakbeeld niet beschikbaar (Google-fout).'; }
+        try { lagen = await lagenOphalen(k, gb, buren, zicht); } catch (e) { console.warn('[zonnestudie] lagen:', e.message); lagenMelding = 'Dakbeeld niet beschikbaar (Google-fout).'; }
         if (lagen) { lagenBetaald = true; TEL.lagen++; cSet(DL, dlKey, lagen, 500); }
         else if (!lagenMelding) lagenMelding = 'Google heeft voor dit dak geen beeldlagen.';
       }
