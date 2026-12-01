@@ -73,6 +73,11 @@ function scherm(AB, pad, crop, url, mk, o = {}) {
 
 function beelden({ AB, qr, link }) {
   const LINK = link || 'https://www.energie-compas.eu/bezoek', LINK_T = LINK.replace(/^https?:\/\/(www\.)?/, '');
+  // v1.12.0: wat er in de Lead Generator klaarstaat (01-12-2026). Parkings = som «Laadpleinen» over alle gemeenten in de Lead Generator;
+  // cabines = data/cabines.json (Fluvius, restcapaciteit); doelgroeplagen = scholen 7.897 + zorg 2.133 + sportclubs 1.632 + opdrachtencentrale 1.581.
+  let _cab = 21168; try { _cab = require('./data/cabines.json').length || _cab; } catch (e) {}
+  const LG = { parkings: 39675, gemeenten: 565, cabines: _cab, doelgroep: 7897 + 2133 + 1632 + 1581 };
+  const nl = n => Number(n).toLocaleString('nl-BE');
   const L = [];
   const regel = (t, k = 'check') => `<div style="display:flex;gap:10px;align-items:center;font-size:15px;line-height:1.35">${EB.ic(k, 18, GROEN, 2.4)}<span>${t}</span></div>`;
   const regels = (...r) => `<div style="display:flex;flex-direction:column;gap:10px;margin-top:18px">${r.map(x => Array.isArray(x) ? regel(x[0], x[1]) : regel(x)).join('')}</div>`;
@@ -117,8 +122,8 @@ function beelden({ AB, qr, link }) {
       <div style="display:flex;align-items:stretch;gap:6px;margin-top:26px">${fs.map((f, i) => `<div class="kaart" style="flex:1;padding:12px 8px;text-align:center"><div style="width:40px;height:40px;margin:0 auto;border-radius:11px;background:rgba(5,176,80,.16);display:flex;align-items:center;justify-content:center">${EB.ic(f[0], 22, GROEN, 2)}</div><div style="font-size:11px;color:#9fb0c8;font-weight:700;letter-spacing:1px;margin-top:8px">STAP ${i + 1}</div><div style="font-size:14px;font-weight:700;margin-top:2px">${f[1]}</div><div style="font-size:12px;color:#b9c4d6;margin-top:3px">${f[2]}</div></div>${i < fs.length - 1 ? `<div style="align-self:center">${EB.ic('pijl', 16, GROEN, 2.4)}</div>` : ''}`).join('')}</div>`, { AB, breed: BW, css: '.pn{padding:40px 50px}', merkTekst: M.how }) });
 
   // ── HOW: elke stap met schermen
-  metScherm('Stap 1: Lead Generator', 'Stap één, de Lead Generator. Per gemeente zie je de bedrijfsparkings, de middenspanningscabines met hun restcapaciteit, en de bestaande laadpalen.',
-    `${ey('Stap 1 · Lead Generator')}<h1 style="font-size:30px">Parkings, cabines<br>en <em>laadpalen</em></h1>${regels('Bedrijfsparkings per gemeente', 'MS-cabines met restcapaciteit', 'Bestaande laadpalen')}`,
+  metScherm('Stap 1: Lead Generator', 'Stap één, de Lead Generator. Je werkt op bijna veertigduizend bedrijfsparkings in alle vijfhonderdvijfenzestig gemeenten, op ruim eenentwintigduizend middenspanningscabines met hun restcapaciteit in Vlaanderen, en op meer dan dertienduizend scholen, zorginstellingen, sportclubs en openbare besturen. Per gemeente zie je ook de bestaande laadpalen.',
+    `${ey('Stap 1 · Lead Generator')}<h1 style="font-size:30px">Waar u op<br><em>kunt werken</em></h1>${regels([`<b>${nl(LG.parkings)}</b> bedrijfsparkings · ${nl(LG.gemeenten)} gemeenten`, 'wagen'], [`<b>${nl(LG.cabines)}</b> MS-cabines met restcapaciteit (Vlaanderen)`, 'bliksem'], [`<b>${nl(LG.doelgroep)}</b> scholen, zorg, sportclubs, openbare besturen`, 'bouw'], 'Bestaande laadpalen per gemeente')}`,
     'uitleg-leadgen/02-kaart', [0, 0, 1470, 800], U_KAART, [0, 0.07, 0.225, 0.93], { bw: 1470, bh: 800 });
   metScherm('Stap 1: verrijken en bellen', 'Met één klik verrijk je een plek met het bedrijf, het telefoonnummer en het zonnepotentieel van het dak. In de bellijst volg je elke lead op, tot een afspraak.',
     `${ey('Stap 1 · Lead Generator')}<h1 style="font-size:30px">Verrijken,<br><em>bellen</em>, opvolgen</h1>${regels(['Bedrijf, telefoon, website', 'tel'], ['kWp op het dak', 'zon'], 'Bellijst tot de afspraak')}`,
