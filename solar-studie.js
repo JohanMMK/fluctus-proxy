@@ -76,7 +76,7 @@
 //   managers onbeperkt) · ZONNESTUDIE_EXTRA (5 per klik) · ZONNESTUDIE_MAAND_ADVISEUR / ZONNESTUDIE_LAGEN_ADVISEUR (50) · ZONNESTUDIE_LAGEN_MAAND (dataLayers per maand, standaard 900) · ZONNESTUDIE_INZICHT_MAAND
 //   (buildingInsights per maand, standaard 5.000) · ZONNESTUDIE=0 zet de functie uit · ZONNESTUDIE_AC (DC→AC, 0,85).
 
-const VERSIE = '1.17.0';   // 1.17.0 (01-12): ec-teaser + naar-compas krijgen net (LS/MS) en cabine mee
+const VERSIE = '1.18.0';   // 1.18.0 (01-12): POST /api/solar/studie {cijfers:true} = enkel max. kWp uit buildingInsights, geen beeldlagen (dakscan-knop in Energie-Compas) · 1.17.0 (01-12): ec-teaser + naar-compas krijgen net (LS/MS) en cabine mee
 // was 1.16.0;   // 1.16.0 (01-12): POST /api/solar/batterij (deps.batterij) + GET /api/solar/cabines (deps.cabines) — Energie-Bezoek batterij en MS-cabines
 const APP_ID = 'gemeenteplan';
 const DAG30 = 30 * 24 * 3600 * 1000;
@@ -328,7 +328,8 @@ module.exports = function mountZonnestudie(app, deps) {
       const dlKey = (gb.naam || biKey) + (buren ? '|buren' : '') + (zicht ? '|z' + [zicht.s, zicht.w, zicht.n, zicht.e].map(v => v.toFixed(4)).join(',') : '');
       let dlHit = cGet(DL, dlKey, LAGEN_TTL);
       if (dlHit && !Object.prototype.hasOwnProperty.call(dlHit, 'maand') && b.vol) dlHit = null;   // v1.4.0: oude cache zonder maandlagen
-      if (dlHit) lagen = Object.assign({}, dlHit, { betaald: false, cache: true });
+      if (b.cijfers) { /* v1.18.0: dakscan vanuit Energie-Compas — enkel buildingInsights (max. kWp), geen beeldlagen */ }
+      else if (dlHit) lagen = Object.assign({}, dlHit, { betaald: false, cache: true });
       else if (lagenMax() && TEL.lagen >= lagenMax()) lagenMelding = `Maandlimiet van ${lagenMax()} dakbeelden bereikt — enkel de cijfers.`;
       else if (biCache && nee()) lagenMelding = nee().body.melding + ' (Enkel de cijfers.)';
       else if ((tarief || (tarief = await tariefVoor(u, mgr))) === 'cijfers') { lagenMelding = kaartMelding(); kaartNodig = true; }
