@@ -92,7 +92,7 @@ function beelden({ AB, qr }) {
 
   // ── WHY
   const kol = (k, kop, t) => `<div class="kaart" style="flex:1;padding:16px"><div style="display:flex;gap:10px;align-items:center">${EB.ic(k, 24, GROEN, 2)}<span style="font-size:17px;font-weight:700">${kop}</span></div><div style="font-size:13.5px;color:#cdd6e3;margin-top:8px;line-height:1.45">${t}</div></div>`;
-  L.push({ titel: 'Why: elektrificatie', tekst: 'Waarom? Gezinnen en bedrijven elektrificeren: hun wagens, hun verwarming, hun processen. Wie dat slim doet, krijgt een lagere en stabielere prijs per megawattuur, en per kilometer.',
+  L.push({ titel: 'Why: elektrificatie', tekst: 'Waarom? Gezinnen en bedrijven elektrificeren: hun wagens, hun verwarming, hun processen. Wie dat slim doet, krijgt per megawattuur en per kilometer een lagere en stabielere prijs.',
     html: basis(`${ey('Why')}<h1 style="font-size:32px">Elektrificeren met een<br><em>lagere en stabielere</em> prijs</h1>
       <div style="display:flex;gap:12px;margin-top:22px">${kol('bouw', 'B2C', 'Gezinnen: wagen, warmtepomp, zon en een thuisbatterij.')}${kol('bord', 'B2B', 'Bedrijven: vloot, processen, zon, batterij en de aansluiting.')}</div>
       <div style="display:flex;gap:12px;margin-top:14px">${kol('euro', '€ per MWh', 'Lager en stabieler: minder afhankelijk van piekprijzen.')}${kol('wagen', '€ per km', 'Laden op goedkope uren en eigen zon.')}</div>`, { AB, bg: 'kmo-transitie-1', pos: 'right center', breed: 660, merkTekst: M.why }) });
@@ -128,7 +128,7 @@ function beelden({ AB, qr }) {
     `${ey('Stap 2 · Eigen productie')}<h1 style="font-size:32px">Zon op<br>elk <em>dak</em></h1>${regels(`${D.kwp} kWp · ${D.mwh} MWh per jaar`, 'Uitgelijnd met de dakrand', 'Zone vergeten? Zelf toevoegen')}`, 'raw-03-zon', [0.015, 0.79, 0.97, 0.07]);
   metGsm('Stap 2: e-mobility', 'E-mobility: het wagenpark voor vier jaar, met de kost per honderd kilometer, en de aansluiting en het laadvermogen die daarvoor nodig zijn.',
     `${ey('Stap 2 · E-mobility')}<h1 style="font-size:32px">Het wagenpark,<br><em>vier jaar</em> vooruit</h1>${regels('Kost per 100 km, met en zonder sturing', 'Aansluiting = energie, laadpalen = vermogen', 'LS of MS')}`, 'raw-08-laden-ms', [0.0, 0.085, 1, 0.1]);
-  metGsm('Stap 2: flex', 'Flex begint bij de aansluiting. Op de luchtfoto staan de middenspanningscabines in de buurt. Tik de cabine van de klant aan.',
+  metGsm('Stap 2: flex', 'Flex begint bij de aansluiting: op de luchtfoto staan de middenspanningscabines in de buurt, en je tikt de cabine van de klant aan, zodat de app weet dat het om middenspanning gaat.',
     `${ey('Stap 2 · Flex')}<h1 style="font-size:32px">De cabine<br>van de <em>klant</em></h1>${regels('MS-cabines in de buurt', 'Restcapaciteit afname en injectie', 'Aantikken = middenspanning')}`, 'raw-07-cabine', [0.0, 0.145, 0.57, 0.17]);
   metGsm('Stap 2: conclusie', 'De conclusie past op één scherm: de prijs per megawattuur, de kost per kilometer, het rendement, de terugverdientijd, en wat een batterij doet aan de piek en aan de kilometers op eigen zon.',
     `${ey('Stap 2 · Conclusie')}<h1 style="font-size:32px">Eén scherm,<br><em>vijf cijfers</em></h1>${regels('€ 213 → € 127 per MWh', 'Rendement 26,5 % · 4,9 jaar', ['Batterij: − 75 kVA piek', 'sturing'], ['+ 92.100 km/jaar op eigen zon', 'zon'])}`, 'raw-09-conclusie-batt', [0.015, 0.095, 0.97, 0.47]);
