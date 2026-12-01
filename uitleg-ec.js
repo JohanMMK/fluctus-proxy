@@ -71,7 +71,8 @@ function scherm(AB, pad, crop, url, mk, o = {}) {
     <div style="position:relative;width:${W}px;height:${H}px;overflow:hidden"><img src="${AB}/ec-img/${pad}.jpg" style="position:absolute;left:${-Math.round(cx * s)}px;top:${-Math.round(cy * s)}px;width:${Math.round(bw * s)}px;height:${Math.round(bh * s)}px;max-width:none"></div>${m}</div>`;
 }
 
-function beelden({ AB, qr }) {
+function beelden({ AB, qr, link }) {
+  const LINK = link || 'https://www.energie-compas.eu/bezoek', LINK_T = LINK.replace(/^https?:\/\/(www\.)?/, '');
   const L = [];
   const regel = (t, k = 'check') => `<div style="display:flex;gap:10px;align-items:center;font-size:15px;line-height:1.35">${EB.ic(k, 18, GROEN, 2.4)}<span>${t}</span></div>`;
   const regels = (...r) => `<div style="display:flex;flex-direction:column;gap:10px;margin-top:18px">${r.map(x => Array.isArray(x) ? regel(x[0], x[1]) : regel(x)).join('')}</div>`;
@@ -132,8 +133,8 @@ function beelden({ AB, qr }) {
     `${ey('Stap 2 · Flex')}<h1 style="font-size:32px">De cabine<br>van de <em>klant</em></h1>${regels('MS-cabines in de buurt', 'Restcapaciteit afname en injectie', 'Aantikken = middenspanning')}`, 'raw-07-cabine', [0.0, 0.145, 0.57, 0.17]);
   metGsm('Stap 2: conclusie', 'De conclusie past op één scherm: de prijs per megawattuur, de kost per kilometer, het rendement, de terugverdientijd, en wat een batterij doet aan de piek en aan de kilometers op eigen zon.',
     `${ey('Stap 2 · Conclusie')}<h1 style="font-size:32px">Eén scherm,<br><em>vijf cijfers</em></h1>${regels('€ 213 → € 127 per MWh', 'Rendement 26,5 % · 4,9 jaar', ['Batterij: − 75 kVA piek', 'sturing'], ['+ 92.100 km/jaar op eigen zon', 'zon'])}`, 'raw-09-conclusie-batt', [0.015, 0.095, 0.97, 0.47]);
-  L.push({ titel: 'Stap 3: de afrekening', tekst: 'Stap drie. Iedereen wordt afgerekend op de afrekening. Met één knop gaat er een mail naar de boekhouder, en de facturen komen vanzelf in het dossier.',
-    html: basis(`${ey('Stap 3 · Afrekening')}<h1 style="font-size:32px">Iedereen wordt afgerekend<br>op de <em>afrekening</em></h1>${regels('Eén knop in de conclusie', 'Mail naar de boekhouder', 'dossier@energie-compas.eu in kopie', 'Facturen vanzelf in het dossier')}`, { AB, breed: 600, los: gsmMail({ right: 140 }), merkTekst: M.how }) });
+  L.push({ titel: 'Stap 3: de afrekening', tekst: 'Stap drie. Iedereen wordt afgerekend op de afrekening. Met één knop gaat er een mail naar de boekhouder, en de facturen komen vanzelf in het dossier. De adviseur volgt elke stap via mail en WhatsApp op zijn smartphone.',
+    html: basis(`${ey('Stap 3 · Afrekening')}<h1 style="font-size:32px">Iedereen wordt afgerekend<br>op de <em>afrekening</em></h1>${regels('Eén knop in de conclusie', 'Mail naar de boekhouder', 'Facturen vanzelf in het dossier', 'Adviseur op de hoogte via mail en WhatsApp')}`, { AB, breed: 600, los: gsmMail({ right: 140 }), merkTekst: M.how }) });
   metScherm('Stap 4: de factuur in Energie-Compas', 'Stap vier, Energie-Compas. De factuur wordt gelezen: het verbruik, het toegangsvermogen, de spanning. Met het mandaat volgt het echte kwartierprofiel.',
     `${ey('Stap 4 · Energie-Compas')}<h1 style="font-size:30px">De factuur,<br><em>gelezen</em></h1>${regels('Jaarverbruik en toegangsvermogen', 'Laagspanning of middenspanning', 'Met het mandaat: het kwartierprofiel')}`,
     'uitleg-eb/ec-01-factuur', [170, 95, 940, 672], U_EK, [0.02, 0.62, 0.96, 0.25]);
@@ -169,13 +170,13 @@ function beelden({ AB, qr }) {
     html: basis(`${ey('Waarom we zo kozen')}<h1 style="font-size:32px">Eerst waarde,<br>dan <em>beloning</em></h1>
       <div style="display:flex;gap:12px;margin-top:22px">${kz('Convenience', 'Eén bezoek, één factuur, geen gedoe.')}${kz('Extreme CX', 'Elke stap helder, snel en mooi, voor klant en adviseur.')}${kz('Value before reward', 'Eerst tonen wat het oplevert, pas daarna verdienen we.')}</div>`, { AB, bg: 'w12-do', pos: 'left center', rechts: true, breed: 720, merkTekst: M.geloof }) });
 
-  // ── Eindbeeld
-  L.push({ titel: 'Slot', eind: true, tekst: 'Probeer het zelf. Start met een demo.',
+  // ── Eindbeeld (v1.11.0): eindpunt = de Energie-Bezoek-link, klikken of QR scannen
+  L.push({ titel: 'Slot', eind: true, tekst: 'Probeer het zelf: open het Energie-Bezoek via de link of scan de QR-code met uw smartphone.',
     html: basis(`<div style="display:flex;height:100%;align-items:center;justify-content:space-between;gap:40px">
       <div><div class="lgr">${ecLogo(AB, 30)}</div>
-        <div class="ey">Probeer het zelf</div><div style="font-size:56px;font-weight:800;line-height:1.05">Start met<br>een <span style="color:${GROEN}">demo</span></div>
-        <div style="font-size:17px;color:#cdd6e3;margin-top:18px;line-height:1.5">Stuur <b style="color:#fff">demo</b> via WhatsApp naar<br><span class="n" style="font-size:24px;font-weight:700;color:#fff">+32 483 62 79 58</span></div><div style="font-size:13px;color:#9fb0c8;margin-top:16px;line-height:1.5">Offertes · sturing · intelligent ontkoppelbord · afspraken met leveranciers</div></div>
-      <div style="text-align:center"><div style="background:#fff;border-radius:16px;padding:14px;width:236px;height:236px"><img src="${qr}" style="width:208px;height:208px;display:block"></div><div style="font-size:13px;color:#b9c4d6;margin-top:10px">Scan · WhatsApp demo</div></div></div>
+        <div class="ey">Probeer het zelf</div><div style="font-size:54px;font-weight:800;line-height:1.05">Open het<br><span style="color:${GROEN}">Energie-Bezoek</span></div>
+        <div style="font-size:17px;color:#cdd6e3;margin-top:18px;line-height:1.5">Op uw smartphone, met uw adviseursaccount<br><span class="n" style="font-size:26px;font-weight:700;color:#fff">${LINK_T}</span></div><div style="font-size:13px;color:#9fb0c8;margin-top:16px;line-height:1.5">Offertes · sturing · intelligent ontkoppelbord · afspraken met leveranciers</div></div>
+      <div style="text-align:center"><div style="background:#fff;border-radius:16px;padding:14px;width:236px;height:236px"><img src="${qr}" style="width:208px;height:208px;display:block"></div><div style="font-size:13px;color:#b9c4d6;margin-top:10px">Scan · Energie-Bezoek</div></div></div>
       <div style="position:absolute;left:54px;bottom:22px;font-size:11px;color:#8193ad;letter-spacing:.5px">Stem gegenereerd met AI · Fluctus.net CVSO</div>`, { AB, breed: BW, merk: false, css: '.pn{padding:40px 90px 50px 90px}' }) });
   return L;
 }
