@@ -76,7 +76,7 @@
 //   managers onbeperkt) · ZONNESTUDIE_EXTRA (5 per klik) · ZONNESTUDIE_MAAND_ADVISEUR / ZONNESTUDIE_LAGEN_ADVISEUR (50) · ZONNESTUDIE_LAGEN_MAAND (dataLayers per maand, standaard 900) · ZONNESTUDIE_INZICHT_MAAND
 //   (buildingInsights per maand, standaard 5.000) · ZONNESTUDIE=0 zet de functie uit · ZONNESTUDIE_AC (DC→AC, 0,85).
 
-const VERSIE = '1.15.0';
+const VERSIE = '1.16.0';   // 1.16.0 (01-12): POST /api/solar/batterij (deps.batterij) + GET /api/solar/cabines (deps.cabines) — Energie-Bezoek batterij en MS-cabines
 const APP_ID = 'gemeenteplan';
 const DAG30 = 30 * 24 * 3600 * 1000;
 const LAGEN_TTL = 50 * 60 * 1000;
@@ -561,6 +561,35 @@ module.exports = function mountZonnestudie(app, deps) {
       const kpi = await deps.ecTeaser(t);
       res.json({ ok: true, versie: VERSIE, kpi });
     } catch (e) { console.warn('[zonnestudie] ec-teaser:', e.message); res.status((e && e.status) || 500).json({ ok: false, error: 'fout', melding: e.message }); }
+  });
+
+  // v1.16.0: wat een batterij doet bij een typisch bedrijf (LS/MS) — geen capex; deps.batterij rekent (server 15.510.0)
+  const BATT = new Map();
+  app.post('/api/solar/batterij', async (req, res) => {
+    try {
+      const g0 = await gebruiker(req);
+      if (!g0.u) return res.status(g0.status || 401).json({ ok: false, error: g0.error || 'niet_ingelogd' });
+      if (typeof deps.batterij !== 'function') return res.status(503).json({ ok: false, error: 'niet_beschikbaar' });
+      const b = req.body || {}, vloot = {}, venster = {};
+      ['personenwagen', 'bestelwagen', 'vrachtwagen'].forEach(k => { const a = b.vloot && Array.isArray(b.vloot[k]) ? b.vloot[k] : [];
+        vloot[k] = [0, 1, 2, 3].map(i => Math.max(0, Math.min(5000, Math.round(+a[i] || 0)))); venster[k] = b.venster && b.venster[k] === 'dag' ? 'dag' : 'nacht'; });
+      const t = { net: b.net === 'MS' ? 'MS' : 'LS', adres: String(b.adres || '').slice(0, 200), kwp: Math.max(0, Math.min(100000, +b.kwp || 0)), vloot, venster };
+      const uid = String(g0.u.id || ''), nu = Date.now(), h = BATT.get(uid) || [];   // max. 20 per 10 min per gebruiker
+      const recent = h.filter(x => nu - x < 600000); if (recent.length >= 20) return res.status(429).json({ ok: false, error: 'te_veel', melding: 'Even geduld — probeer over enkele minuten opnieuw.' });
+      recent.push(nu); BATT.set(uid, recent);
+      res.json({ ok: true, versie: VERSIE, batterij: await deps.batterij(t) });
+    } catch (e) { console.warn('[zonnestudie] batterij:', e.message); res.status((e && e.status) || 500).json({ ok: false, error: 'fout', melding: e.message }); }
+  });
+  // v1.16.0: MS-cabines in de buurt (≤ 400 m) met restcapaciteit afname/injectie
+  app.get('/api/solar/cabines', async (req, res) => {
+    try {
+      const g0 = await gebruiker(req);
+      if (!g0.u) return res.status(g0.status || 401).json({ ok: false, error: g0.error || 'niet_ingelogd' });
+      if (typeof deps.cabines !== 'function') return res.status(503).json({ ok: false, error: 'niet_beschikbaar' });
+      const lat = +req.query.lat, lng = +req.query.lng;
+      if (!isFinite(lat) || !isFinite(lng)) return res.status(400).json({ ok: false, error: 'locatie' });
+      res.json({ ok: true, versie: VERSIE, cabines: deps.cabines(lat, lng, 400) });
+    } catch (e) { res.status(500).json({ ok: false, error: 'fout', melding: e.message }); }
   });
 
   app.get('/api/solar/tif/:tok', async (req, res) => {
