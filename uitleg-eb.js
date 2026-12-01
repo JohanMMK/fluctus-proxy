@@ -26,19 +26,24 @@ const IC = {
   sturing: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   bliksem: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
   kompas: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
-  gsm: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>'
+  gsm: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+  tel: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
+  zon: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
 };
 const ic = (k, s = 22, kl = '#fff', w = 1.8) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${kl}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>`;
 
 // Smartphonekader met een uitsnede van de app-kolom. mk = [x, y, b, h] in fracties van de uitsnede (groene markering).
-const KOL = { x0: 555, w: 403, h: 767, bw: 1512 };
+const KOL = { x0: 555, w: 403, h: 767, bw: 1512, bh: 767 };
+// v1.9.0: schermen van 01-12 namiddag (1280×823 venster, kolom x 438–842)
+const KOLS = { 'raw-07-cabine': { x0: 438, w: 404, bw: 1280, bh: 823 }, 'raw-08-laden-ms': { x0: 438, w: 404, bw: 1280, bh: 823 }, 'raw-09-conclusie-batt': { x0: 438, w: 404, bw: 1280, bh: 823 } };
 function gsm(AB, naam, mk, o = {}) {
-  const H = o.h || 540, s = H / KOL.h, W = Math.round(KOL.w * s);
+  const K = Object.assign({}, KOL, KOLS[naam] || {});
+  const H = o.h || 540, s = H / K.h, W = Math.round(K.w * s);
   const m = mk ? `<div style="position:absolute;left:${Math.round(mk[0] * W) - 3}px;top:${Math.round(mk[1] * H) - 3}px;width:${Math.round(mk[2] * W) + 6}px;height:${Math.round(mk[3] * H) + 6}px;border:3px solid ${GROEN};border-radius:9px;box-shadow:0 0 0 9999px rgba(1,4,9,.30),0 0 18px rgba(5,176,80,.75)"></div>` : '';
   const pos = o.left != null ? `left:${o.left}px` : `right:${o.right != null ? o.right : 120}px`;
   return `<div style="position:absolute;${pos};top:50%;transform:translateY(-50%);padding:9px;border-radius:36px;background:#0b0f14;box-shadow:0 22px 60px rgba(0,0,0,.55),0 0 0 2px #2c3644">
     <div style="position:relative;width:${W}px;height:${H}px;border-radius:28px;overflow:hidden;background:#fff">
-      <img src="${AB}/ec-img/uitleg-eb/${naam}.jpg" style="position:absolute;left:${-Math.round(KOL.x0 * s)}px;top:0;width:${Math.round(KOL.bw * s)}px;height:${Math.round(767 * s)}px;max-width:none">${m}</div></div>`;
+      <img src="${AB}/ec-img/uitleg-eb/${naam}.jpg" style="position:absolute;left:${-Math.round(K.x0 * s)}px;top:0;width:${Math.round(K.bw * s)}px;height:${Math.round(K.bh * s)}px;max-width:none">${m}</div></div>`;
 }
 
 // Gsm met de mail die de app klaarzet (naar de boekhouder, dossier@ in cc) — HTML-nabootsing van de mail-app.
