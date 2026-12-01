@@ -54,7 +54,12 @@ const IC = {
   check: '<path d="M5 12l5 5 9-10"/>',
   pijl: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   foto: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/>',
-  wagen: '<path d="M3 13l2-5h14l2 5v4H3z"/><circle cx="7.5" cy="17" r="1.6"/><circle cx="16.5" cy="17" r="1.6"/>'
+  wagen: '<path d="M3 13l2-5h14l2 5v4H3z"/><circle cx="7.5" cy="17" r="1.6"/><circle cx="16.5" cy="17" r="1.6"/>',
+  doc: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+  vraag: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14M12 17h0"/>',
+  grafiek: '<path d="M4 20V4M4 20h16M8 16l4-5 3 3 5-7"/>',
+  bank: '<path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
+  procent: '<path d="M19 5L5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>'
 };
 const ic = (k, s = 22, kl = '#fff', w = 1.8) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${kl}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>`;
 
@@ -128,7 +133,9 @@ function beelden({ AB, qr, link }) {
   metScherm('Stap 1: verrijken en bellen', 'Met één klik verrijk je een plek met het bedrijf, het telefoonnummer en het zonnepotentieel van het dak. In de bellijst volg je elke lead op, tot een afspraak.',
     `${ey('Stap 1 · Lead Generator')}<h1 style="font-size:30px">Verrijken,<br><em>bellen</em>, opvolgen</h1>${regels(['Bedrijf, telefoon, website', 'tel'], ['kWp op het dak', 'zon'], 'Bellijst tot de afspraak')}`,
     'uitleg-leadgen/05-verrijkt', [0, 0, 1000, 648], U_KAART, [0.01, 0.48, 0.32, 0.43], { bw: 1000, bh: 648 });
-  metGsm('Stap 2: het bezoek', 'Stap twee, het Energie-Bezoek op de smartphone. Zet het vizier op het gebouw en bevestig: het bezoek krijgt meteen een projectnummer.',
+  metGsm('Stap 2: start', 'Stap twee, het Energie-Bezoek op de smartphone. De app opent op Start, met al je projecten: zoeken op nummer, naam of gemeente, filteren op bezoek of compas, en met één tik een nieuw project.',
+    `${ey('Stap 2 · Energie-Bezoek')}<h1 style="font-size:32px">Start: al je<br><em>projecten</em></h1>${regels('Zoeken op nummer, naam, gemeente', 'Filter: Bezoek en/of Compas', '«Nieuw project» of verder met een bestaand', 'Compas-link opent het dossier')}`, 'raw-10-start', [0.0, 0.055, 1, 0.165]);
+  metGsm('Stap 2: het bezoek', 'Zet het vizier op het gebouw en bevestig: het bezoek krijgt meteen een projectnummer, en zon, laden en de aansluiting komen bij dat project.',
     `${ey('Stap 2 · Energie-Bezoek')}<h1 style="font-size:32px">Vizier op het gebouw,<br>meteen een <em>projectnummer</em></h1>${regels('Adres of «Hier»', 'Bevestig de locatie', 'Projectnummer linksboven')}`, 'raw-02-project', [0.015, 0.008, 0.215, 0.03]);
   metGsm('Stap 2: eigen productie', 'Eigen productie: de app legt panelen op elk dak van de site, met het vermogen en de opbrengst per jaar.',
     `${ey('Stap 2 · Eigen productie')}<h1 style="font-size:32px">Zon op<br>elk <em>dak</em></h1>${regels(`${D.kwp} kWp · ${D.mwh} MWh per jaar`, 'Uitgelijnd met de dakrand', 'Zone vergeten? Zelf toevoegen')}`, 'raw-03-zon', [0.015, 0.79, 0.97, 0.07]);
@@ -146,11 +153,36 @@ function beelden({ AB, qr, link }) {
   metScherm('Stap 4: het ontwerp', 'Uit die ene factuur volgt het ontwerp: hier honderdvijftig kilowattpiek zon, een batterij van tweehonderdvijftig kilowattuur, en slim laden voor zesenveertig wagens. Vierenvijftigduizend euro besparing per jaar, terugverdiend in minder dan vier jaar.',
     `${ey('Stap 4 · Energie-Compas')}<h1 style="font-size:30px">Eén factuur,<br>een <em>ontwerp</em></h1>${regels('€ 54k besparing per jaar', 'Terugverdiend in 3,9 jaar', ['150 kWp · 250 kWh · 46 EV’s', 'zon'], ['Past op 130 kVA', 'stabiel'])}`,
     'uitleg-eb/ec-02-resultaat', [170, 92, 940, 560], U_EK, [0.02, 0.37, 0.96, 0.45]);
+  const kchip = t => `<span style="display:inline-flex;padding:6px 11px;border-radius:999px;font-size:13px;font-weight:600;background:rgba(5,176,80,.16);border:1px solid rgba(5,176,80,.55)">${t}</span>`;
+  metScherm('Stap 5: interactief rooster', 'Het rooster is interactief. Tik een combinatie van zon en batterij aan, en het hele ontwerp rekent mee. Elke combinatie beoordeel je op acht KPI\'s: de investering, de terugverdientijd, het rendement, de besparing per jaar, de factuur erna, de kost per megawattuur, de batterijcycli en de loadfactor.',
+    `${ey('Stap 5 · Energie-Compas')}<h1 style="font-size:30px">Een interactief rooster,<br><em>acht KPI's</em></h1><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:20px;max-width:430px">${["Investering", "Terugverdientijd", "Rendement", "Besparing per jaar", "Factuur erna", "Kost per MWh", "Batterijcycli", "Loadfactor"].map(kchip).join('')}</div><div class="sub" style="font-size:14px">Tik een cel: ontwerp, rapport en offerte volgen.</div>`,
+    'uitleg-eb/ec-03-rooster', [170, 92, 940, 675], U_EK, null);
   metScherm('Stap 5: offerte per combinatie', 'In het rooster kies je zelf een combinatie van zon en batterij. En we wachten niet op offertes: voor elke combinatie maakt Energie-Compas meteen een uitvoerbare offerte die beantwoordt aan het lastenboek.',
     `${ey('Stap 5 · Offerte')}<h1 style="font-size:30px">Voor elke combinatie<br>een <em>uitvoerbare offerte</em></h1>${regels('Zon × batterij in één rooster', 'Offerte volgens het lastenboek', 'Niet wachten op offertes')}`,
     'uitleg-eb/ec-03-rooster', [170, 92, 940, 675], U_EK, [0.02, 0.66, 0.96, 0.33]);
   const waarde = (t, kl) => `<span style="display:inline-flex;padding:6px 12px;border-radius:999px;font-size:13.5px;font-weight:600;background:${kl ? 'rgba(91,155,213,.18)' : 'rgba(5,176,80,.16)'};border:1px solid ${kl ? 'rgba(91,155,213,.6)' : 'rgba(5,176,80,.55)'}">${t}</span>`;
   const blokR = (k, kop, t, extra) => `<div class="kaart" style="padding:14px 16px"><div style="display:flex;gap:10px;align-items:center">${EB.ic(k, 22, GROEN, 2)}<span style="font-size:16px;font-weight:700">${kop}</span></div><div style="font-size:13px;color:#cdd6e3;margin-top:6px;line-height:1.45">${t}</div>${extra || ''}</div>`;
+  // v1.13.0: de waarde in het ontwerp — drie voorspelbare waarden + onbalans als extra
+  const vb = (t, sub, h, kl) => `<div style="height:${h}px;border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;justify-content:center;${kl === 'x' ? 'border:2px dashed rgba(91,155,213,.9);background:rgba(91,155,213,.14)' : 'background:rgba(5,176,80,.' + kl + ');border:1px solid rgba(5,176,80,.6)'}"><div style="font-size:16px;font-weight:700">${t}</div><div style="font-size:12.5px;color:#cdd6e3">${sub}</div></div>`;
+  L.push({ titel: 'Waarde: drie plus één', tekst: 'Het ontwerp steunt op drie voorspelbare waarden: zelfconsumptie, piekmanagement en arbitrage op de spotmarkt. Dat geeft gezonde ontwerpen met goede rendementen. Onbalans komt daar bovenop, als extra winst die de businesscase niet nodig heeft. En met winst in elke stap wordt elke volgende stap meteen veel veiliger.',
+    html: basis(`${ey('Energie-Compas · de waarde')}<h1 style="font-size:30px">Drie voorspelbare waarden,<br>onbalans als <em>extra winst</em></h1>
+      <div class="sub" style="font-size:15px;max-width:440px">Gezonde ontwerpen met goede rendementen. Winst in elke stap maakt de volgende stap veiliger.</div>`,
+      { AB, breed: 560, merkTekst: M.how, los: `<div style="position:absolute;right:70px;top:50%;transform:translateY(-50%);width:400px;display:flex;flex-direction:column;gap:8px">
+        ${vb('Onbalans', 'extra winst, bovenop de businesscase', 70, 'x')}
+        ${vb('Arbitrage spotmarkt', 'goedkoop laden, duur gebruiken', 74, '30')}
+        ${vb('Piekmanagement', 'lagere piek, lager capaciteitstarief', 74, '22')}
+        ${vb('Zelfconsumptie', 'eigen zon in eigen verbruik', 74, '16')}
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:#9fb0c8;margin-top:4px"><span>voorspelbaar: de businesscase</span><span>+ windfall</span></div></div>` }) });
+  const dk = (k, t, sub) => `<div class="kaart" style="padding:14px 16px;display:flex;gap:12px;align-items:flex-start"><span style="flex:none;width:40px;height:40px;border-radius:11px;background:rgba(5,176,80,.16);display:flex;align-items:center;justify-content:center">${ic(k, 22, GROEN, 2)}</span><div><div style="font-size:16px;font-weight:700;line-height:1.25">${t}</div><div style="font-size:12.5px;color:#cdd6e3;margin-top:3px;line-height:1.4">${sub}</div></div></div>`;
+  L.push({ titel: 'Documenten', tekst: 'En alles staat op papier. De conclusies op één A4. De vier cruciale antwoorden, in evenwichtige veelgestelde vragen. Een uitgebreid energierapport, en een profielanalyse waarmee de klant zelf leert begrijpen hoe zijn systeem voor hem gaat werken. Daarbij een bankdossier en een dossier voor de verhoogde investeringsaftrek.',
+    html: basis(`${ey('Energie-Compas · documenten')}<h1 style="font-size:30px">Alles op <em>papier</em>,<br>klaar voor de beslissing</h1>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:22px">
+        ${dk('doc', 'Conclusies op één A4', 'Het advies in één oogopslag')}
+        ${dk('vraag', 'Vier cruciale antwoorden', 'Evenwichtige veelgestelde vragen')}
+        ${dk('doc', 'Energierapport', 'Uitgebreid, per combinatie')}
+        ${dk('grafiek', 'Profielanalyse', 'De klant begrijpt hoe zijn systeem werkt')}
+        ${dk('bank', 'Bankdossier', 'Voor de financiering')}
+        ${dk('procent', 'Investeringsaftrek', 'Dossier voor de verhoogde aftrek')}</div>`, { AB, breed: BW, merkTekst: M.how, css: '.pn{padding:40px 70px 50px 70px}' }) });
   L.push({ titel: 'Stap 6: realisatie', tekst: 'Stap zes, de realisatie. Onder ons toezicht voeren geselecteerde installateurs elk project met kwaliteit en zorg uit. Wij maken de offertes, bouwen de intelligentie in een ontkoppelbord dat meegroeit, en zetten de sturing op die alle waarde vangt: zelfconsumptie, piekvermogen en de spotmarkt. Via afspraken die we met de leveranciers vastzetten, benut ze ook intraday, onbalans en andere flexdiensten.',
     html: basis(`${ey('Stap 6 · Realisatie')}<h1 style="font-size:30px">Uitgevoerd met kwaliteit<br>en zorg, <em>onder toezicht</em></h1>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px">
@@ -165,6 +197,9 @@ function beelden({ AB, qr, link }) {
     html: basis(`${ey('Branding')}<h1 style="font-size:32px">In je <em>eigen merk</em></h1>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:22px">${br('gsm', 'De app', 'Energie-Bezoek met je logo')}${br('bord', 'Het rapport', 'Je kleuren, je naam')}${br('mail', 'De mails', 'Naar je klant, in je stijl')}${br('check', 'No cure, no pay', 'Je betaalt bij resultaat')}</div>`, { AB, breed: BW, css: '.pn{padding:40px 64px}', merkTekst: M.brand }) });
 
+  L.push({ titel: 'Branding: uw eigen app', tekst: 'Met het tandwiel maak je de app helemaal de jouwe: je naam, je kleur en je logo, dat meteen ook het icoon op het beginscherm wordt. Open je eigen link op de smartphone. Op een iPhone kies je Delen en dan Zet op beginscherm, op Android kies je App installeren, en de app staat tussen je andere apps.',
+    html: basis(`${ey('Branding · uw eigen app')}<h1 style="font-size:30px">Uw naam, uw logo,<br>op het <em>beginscherm</em></h1>${regels('Tandwiel: naam, kleur en logo', 'Uw logo wordt het icoon', 'iPhone: Delen → Zet op beginscherm', 'Android: App installeren')}<div class="sub" style="font-size:13px;margin-top:14px">Logo: vierkant beeldmerk, PNG of JPG, minstens 512 × 512 px, donker op wit of transparant.</div>`, { AB, breed: 600, los: gsm(AB, 'raw-11-merk', [0.0, 0.555, 1, 0.44], { right: 130 }), merkTekst: M.brand }) });
+
   // ── ONS GELOOF
   L.push({ titel: 'Ons geloof', tekst: 'Waarom doen we dit? We geloven dat de transitie bedrijven helpt om relevant te zijn, en relevant te blijven: met energie die goedkoper, stabieler en meer van henzelf is.',
     html: basis(`<div style="margin:auto 0"><div class="lgr">${ecLogo(AB, 28)}</div>${ey('Waarom we geloven')}
@@ -176,11 +211,11 @@ function beelden({ AB, qr, link }) {
       <div style="display:flex;gap:12px;margin-top:22px">${kz('Convenience', 'Eén bezoek, één factuur, geen gedoe.')}${kz('Extreme CX', 'Elke stap helder, snel en mooi, voor klant en adviseur.')}${kz('Value before reward', 'Eerst tonen wat het oplevert, pas daarna verdienen we.')}</div>`, { AB, bg: 'w12-do', pos: 'left center', rechts: true, breed: 720, merkTekst: M.geloof }) });
 
   // ── Eindbeeld (v1.11.0): eindpunt = de Energie-Bezoek-link, klikken of QR scannen
-  L.push({ titel: 'Slot', eind: true, tekst: 'Probeer het zelf: open het Energie-Bezoek via de link of scan de QR-code met uw smartphone.',
+  L.push({ titel: 'Slot', eind: true, tekst: 'Probeer het zelf: scan de QR-code met uw iPhone of smartphone, of tik op de link, en open het Energie-Bezoek.',
     html: basis(`<div style="display:flex;height:100%;align-items:center;justify-content:space-between;gap:40px">
       <div><div class="lgr">${ecLogo(AB, 30)}</div>
         <div class="ey">Probeer het zelf</div><div style="font-size:54px;font-weight:800;line-height:1.05">Open het<br><span style="color:${GROEN}">Energie-Bezoek</span></div>
-        <div style="font-size:17px;color:#cdd6e3;margin-top:18px;line-height:1.5">Op uw smartphone, met uw adviseursaccount<br><span class="n" style="font-size:26px;font-weight:700;color:#fff">${LINK_T}</span></div><div style="font-size:13px;color:#9fb0c8;margin-top:16px;line-height:1.5">Offertes · sturing · intelligent ontkoppelbord · afspraken met leveranciers</div></div>
+        <div style="font-size:17px;color:#cdd6e3;margin-top:18px;line-height:1.5">Scan met uw iPhone of smartphone<br><span class="n" style="font-size:26px;font-weight:700;color:#fff">${LINK_T}</span></div><div style="font-size:13px;color:#9fb0c8;margin-top:16px;line-height:1.5">Offertes · sturing · intelligent ontkoppelbord · afspraken met leveranciers</div></div>
       <div style="text-align:center"><div style="background:#fff;border-radius:16px;padding:14px;width:236px;height:236px"><img src="${qr}" style="width:208px;height:208px;display:block"></div><div style="font-size:13px;color:#b9c4d6;margin-top:10px">Scan · Energie-Bezoek</div></div></div>
       <div style="position:absolute;left:54px;bottom:22px;font-size:11px;color:#8193ad;letter-spacing:.5px">Stem gegenereerd met AI · Fluctus.net CVSO</div>`, { AB, breed: BW, merk: false, css: '.pn{padding:40px 90px 50px 90px}' }) });
   return L;

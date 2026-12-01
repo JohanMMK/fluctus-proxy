@@ -35,7 +35,7 @@ const ic = (k, s = 22, kl = '#fff', w = 1.8) => `<svg width="${s}" height="${s}"
 // Smartphonekader met een uitsnede van de app-kolom. mk = [x, y, b, h] in fracties van de uitsnede (groene markering).
 const KOL = { x0: 555, w: 403, h: 767, bw: 1512, bh: 767 };
 // v1.9.0: schermen van 01-12 namiddag (1280×823 venster, kolom x 438–842)
-const KOLS = { 'raw-07-cabine': { x0: 438, w: 404, bw: 1280, bh: 823 }, 'raw-08-laden-ms': { x0: 438, w: 404, bw: 1280, bh: 823 }, 'raw-09-conclusie-batt': { x0: 438, w: 404, bw: 1280, bh: 823 } };
+const KOLS = { 'raw-10-start': { x0: 438, w: 404, bw: 1280, bh: 823 }, 'raw-11-merk': { x0: 438, w: 404, bw: 1280, bh: 823 }, 'raw-07-cabine': { x0: 438, w: 404, bw: 1280, bh: 823 }, 'raw-08-laden-ms': { x0: 438, w: 404, bw: 1280, bh: 823 }, 'raw-09-conclusie-batt': { x0: 438, w: 404, bw: 1280, bh: 823 } };
 function gsm(AB, naam, mk, o = {}) {
   const K = Object.assign({}, KOL, KOLS[naam] || {});
   const H = o.h || 540, s = H / K.h, W = Math.round(K.w * s);
