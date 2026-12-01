@@ -59,7 +59,7 @@ const IC = {
 const ic = (k, s = 22, kl = '#fff', w = 1.8) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${kl}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>`;
 
 const EB = require('./uitleg-eb.js');
-const { D, gsm, gsmMail, team, poweredBy, groeipad } = EB;
+const { D, gsm, gsmMail, groeipad } = EB;
 
 // browserkader met een schermafbeelding; crop = [x, y, b, h] in pixels van de bron, mk = [x,y,b,h] in fracties van de uitsnede
 function scherm(AB, pad, crop, url, mk, o = {}) {
@@ -145,12 +145,12 @@ function beelden({ AB, qr }) {
     'uitleg-eb/ec-03-rooster', [170, 92, 940, 675], U_EK, [0.02, 0.66, 0.96, 0.33]);
   const waarde = (t, kl) => `<span style="display:inline-flex;padding:6px 12px;border-radius:999px;font-size:13.5px;font-weight:600;background:${kl ? 'rgba(91,155,213,.18)' : 'rgba(5,176,80,.16)'};border:1px solid ${kl ? 'rgba(91,155,213,.6)' : 'rgba(5,176,80,.55)'}">${t}</span>`;
   const blokR = (k, kop, t, extra) => `<div class="kaart" style="padding:14px 16px"><div style="display:flex;gap:10px;align-items:center">${EB.ic(k, 22, GROEN, 2)}<span style="font-size:16px;font-weight:700">${kop}</span></div><div style="font-size:13px;color:#cdd6e3;margin-top:6px;line-height:1.45">${t}</div>${extra || ''}</div>`;
-  L.push({ titel: 'Stap 6: realisatie', tekst: 'Stap zes, de realisatie. Onder ons toezicht voeren geselecteerde installateurs elk project met kwaliteit en zorg uit. Met een intelligent ontkoppelbord dat meegroeit, en een sturing die alle waarde vangt: zelfconsumptie, piekvermogen en de spotmarkt, en die samen met de leverancier ook intraday, onbalans en andere flexdiensten benut.',
+  L.push({ titel: 'Stap 6: realisatie', tekst: 'Stap zes, de realisatie. Onder ons toezicht voeren geselecteerde installateurs elk project met kwaliteit en zorg uit. Wij maken de offertes, bouwen de intelligentie in een ontkoppelbord dat meegroeit, en zetten de sturing op die alle waarde vangt: zelfconsumptie, piekvermogen en de spotmarkt. Via afspraken die we met de leveranciers vastzetten, benut ze ook intraday, onbalans en andere flexdiensten.',
     html: basis(`${ey('Stap 6 · Realisatie')}<h1 style="font-size:30px">Uitgevoerd met kwaliteit<br>en zorg, <em>onder toezicht</em></h1>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px">
-        ${blokR('bouw', 'Geselecteerde installateurs', 'Kwaliteit en zorg, onder toezicht van Energie-Compas · o.a. ECS Power.')}
-        ${blokR('bord', 'Intelligent ontkoppelbord', 'Groeit mee met elke stap · EME.')}
-        <div style="grid-column:1/3">${blokR('sturing', 'Sturing die alle waarde vangt · Voltmaster', '', `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${waarde('Zelfconsumptie')}${waarde('Piekvermogen')}${waarde('Spotmarkt')}<span style="align-self:center;font-size:12.5px;color:#9fb0c8;margin:0 4px">met de leverancier · Elindus</span>${waarde('Intraday', 1)}${waarde('Onbalans', 1)}${waarde('Andere flexdiensten', 1)}</div>`)}</div></div>`,
+        ${blokR('bouw', 'Geselecteerde installateurs', 'Kwaliteit en zorg, onder toezicht van Energie-Compas.')}
+        ${blokR('bord', 'Intelligent ontkoppelbord', 'Wij bouwen de intelligentie in het bord; het groeit mee met elke stap.')}
+        <div style="grid-column:1/3">${blokR('sturing', 'Sturing die alle waarde vangt', '', `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${waarde('Zelfconsumptie')}${waarde('Piekvermogen')}${waarde('Spotmarkt')}<span style="align-self:center;font-size:12.5px;color:#9fb0c8;margin:0 4px">met afspraken met de leverancier</span>${waarde('Intraday', 1)}${waarde('Onbalans', 1)}${waarde('Andere flexdiensten', 1)}</div>`)}</div></div>`,
       { AB, breed: 760, bg: 'kmo-transitie-3', pos: 'right center', merkTekst: M.how }) });
 
   // ── BRANDING
@@ -174,7 +174,7 @@ function beelden({ AB, qr }) {
     html: basis(`<div style="display:flex;height:100%;align-items:center;justify-content:space-between;gap:40px">
       <div><div class="lgr">${ecLogo(AB, 30)}</div>
         <div class="ey">Probeer het zelf</div><div style="font-size:56px;font-weight:800;line-height:1.05">Start met<br>een <span style="color:${GROEN}">demo</span></div>
-        <div style="font-size:17px;color:#cdd6e3;margin-top:18px;line-height:1.5">Stuur <b style="color:#fff">demo</b> via WhatsApp naar<br><span class="n" style="font-size:24px;font-weight:700;color:#fff">+32 483 62 79 58</span></div>${poweredBy()}</div>
+        <div style="font-size:17px;color:#cdd6e3;margin-top:18px;line-height:1.5">Stuur <b style="color:#fff">demo</b> via WhatsApp naar<br><span class="n" style="font-size:24px;font-weight:700;color:#fff">+32 483 62 79 58</span></div><div style="font-size:13px;color:#9fb0c8;margin-top:16px;line-height:1.5">Offertes · sturing · intelligent ontkoppelbord · afspraken met leveranciers</div></div>
       <div style="text-align:center"><div style="background:#fff;border-radius:16px;padding:14px;width:236px;height:236px"><img src="${qr}" style="width:208px;height:208px;display:block"></div><div style="font-size:13px;color:#b9c4d6;margin-top:10px">Scan · WhatsApp demo</div></div></div>
       <div style="position:absolute;left:54px;bottom:22px;font-size:11px;color:#8193ad;letter-spacing:.5px">Stem gegenereerd met AI · Fluctus.net CVSO</div>`, { AB, breed: BW, merk: false, css: '.pn{padding:40px 90px 50px 90px}' }) });
   return L;
