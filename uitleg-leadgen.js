@@ -1,11 +1,13 @@
 'use strict';
-// Uitlegvideo «De Lead Generator» (ewb.js v1.7.0) — alle functies van de Lead Generator, met schermafbeeldingen van de live app.
+// Uitlegvideo «De Lead Generator» (ewb.js v1.7.0; v1.8.0 01-12: flow loopt verder via Energie-Bezoek op de smartphone naar Energie-Compas,
+//   met verantwoordelijkheid voor implementatie en exploitatie — scènes «Het bezoek» en «Naar Energie-Compas», nieuwe boodschap) — alle functies van de Lead Generator, met schermafbeeldingen van de live app.
 // Zelfde stijl als uitleg-partners.js / uitleg-flows.js: 1120×630 HTML-beeld + één stuk spreektekst (rol «docu»).
 // Schermafbeeldingen: fluctus-web public/ec-img/uitleg-leadgen/*.jpg (genomen 28-11-2026, Roeselare; telefoonnummers,
 // e-mailadressen en namen van adviseurs gemaskeerd). Ze staan in een browserkader rechts; tekst links.
 // Adressen en telefoonnummers staan enkel in beeld en worden niet uitgesproken.
 
 const { BW, BH } = require('./uitleg-flows.js');
+const EB = require('./uitleg-eb.js');   // v1.8.0: Energie-Bezoek (smartphone) → Energie-Compas
 const GROEN = '#05B050', NAVY = '#101a30';
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -67,13 +69,13 @@ function beelden({ AB, qr }) {
   const sc = (titel, tekst, ey, h1, inhoud, sch) => L.push({ titel, tekst, html: basis(`<div class="ey">${ey}</div><h1>${h1}</h1>${inhoud}`, { AB, los: sch }) });
 
   // 1 · Aankondiging
-  L.push({ titel: 'Aankondiging', tekst: 'In drie minuten zie je hoe je met de Lead Generator van Energie-Compas bedrijven vindt met een grote parking en een middenspanningscabine, hoe je ze verrijkt met een telefoonnummer en het zonnepotentieel van hun dak, en hoe je ze opvolgt tot een afspraak.',
+  L.push({ titel: 'Aankondiging', tekst: 'In drie minuten zie je hoe je met de Lead Generator van Energie-Compas bedrijven vindt met een grote parking en een middenspanningscabine, hoe je ze verrijkt met een telefoonnummer en het zonnepotentieel van hun dak, en hoe je ze opvolgt tot een bezoek met Energie-Bezoek, en een ontwerp in Energie-Compas.',
     html: basis(`<div style="margin:auto 0">
       <div style="margin-bottom:20px">${ecLogo(AB, 30)}</div>
       <div class="ey">Uitleg · voor adviseurs en belsters</div>
       <h1 style="font-size:44px">De <em>Lead</em><br><em>Generator</em></h1>
-      <div class="sub" style="max-width:470px">Van bedrijfsparking naar afspraak: vinden, verrijken, bellen en opvolgen.</div>
-      <div style="display:flex;gap:10px;margin-top:22px;flex-wrap:wrap"><span class="chip">Vinden</span><span class="chip">Verrijken</span><span class="chip">Bellen</span><span class="chip">Opvolgen</span></div></div>`, { AB, bg: 'b00-basis', breed: 600 }) });
+      <div class="sub" style="max-width:470px">Van bedrijfsparking naar ontwerp: vinden, verrijken, bellen, bezoeken.</div>
+      <div style="display:flex;gap:10px;margin-top:22px;flex-wrap:wrap"><span class="chip">Vinden</span><span class="chip">Verrijken</span><span class="chip">Bellen</span><span class="chip">Bezoeken</span></div></div>`, { AB, bg: 'b00-basis', breed: 600 }) });
 
   // 2 · Start: België
   sc('Start: kies een gemeente', 'Je start op de kaart van België. Elke gemeente kleurt volgens het aantal bedrijfsparkings. Typ een gemeente of een adres, of klik op de kaart, en de kaart van die gemeente opent in een nieuw tabblad.',
@@ -123,6 +125,17 @@ function beelden({ AB, qr }) {
     regels(regel('check', 'Belstatus en contactpersoon'), regel('klok', 'Volgende actie + gepland op'), regel('data', 'Logboek per datum'), regel('check', 'Bevestigd: telefoon en kWp blijven')),
     scherm(AB, '04-crm', 782, 600, U_KAART.replace(' · Roeselare', ' · bellijst'), [0.48, 0.0, 0.52, 0.95]));
 
+  // 9b · v1.8.0 Het bezoek: Energie-Bezoek op de smartphone
+  L.push({ titel: 'Het bezoek', tekst: 'Staat de afspraak vast? Dan open je ter plaatse Energie-Bezoek op je smartphone. Bevestig de locatie, en het bezoek krijgt een projectnummer. Zon op het dak, het wagenpark per jaar en de conclusie volgen in enkele minuten.',
+    html: basis(`<div class="ey">Het bezoek</div><h1>Energie-Bezoek<br>op je <em>smartphone</em></h1>
+      ${regels(regel('kaart', 'Locatie bevestigen → projectnummer'), regel('zon', 'Zon op het dak'), regel('check', 'Wagenpark per jaar'), regel('data', 'Conclusie op één scherm'))}`, { AB, breed: 520, los: EB.gsm(AB, 'raw-02-project', [0.015, 0.008, 0.215, 0.03], { right: 150 }) }) });
+
+  // 9c · v1.8.0 Naar Energie-Compas
+  L.push({ titel: 'Naar Energie-Compas', tekst: 'De conclusie toont wat je klant wint: stabiliteit op zijn aansluiting, een betere prijs per megawattuur, of goedkopere kilometers. Met één knop vraag je de afrekening op bij de boekhouder, en staat het dossier klaar in Energie-Compas, voor een ontwerp dat ECS Power, EME, Voltmaster en Elindus uitvoeren en mee exploiteren.',
+    html: basis(`<div class="ey">Naar Energie-Compas</div><h1>Stabiliteit, <em>€ per MWh</em><br>en/of <em>km-kost</em></h1>
+      ${regels(regel('check', `€ ${EB.D.mwh0} → € ${EB.D.mwh1} per MWh`), regel('check', `€ ${EB.D.km0} → € ${EB.D.km1} per 100 km`), regel('tel', 'Afrekening via de boekhouder'), regel('pijl', 'Ontwerp, implementatie en exploitatie'))}
+      <div style="font-size:12px;color:#9fb0c8;margin-top:16px;line-height:1.5">ECS Power · EME · Voltmaster · Elindus</div>`, { AB, breed: 520, los: EB.gsm(AB, 'raw-05-conclusie', [0.015, 0.095, 0.97, 0.43], { right: 150 }) }) });
+
   // 10 · Spelregels Google-gegevens (infografiek)
   const blok = (k, kop, t, kl) => `<div class="kaart" style="flex:1;border-color:${kl};padding:16px"><div style="display:flex;gap:10px;align-items:center">${ic(k, 22, kl, 2)}<span style="font-size:15.5px;font-weight:700">${kop}</span></div><div style="font-size:13px;color:#cdd6e3;margin-top:8px;line-height:1.45">${t}</div></div>`;
   L.push({ titel: 'Spelregels', tekst: 'De gegevens van Google blijven hoogstens dertig dagen zichtbaar. Wat de klant bevestigt en wat je zelf noteert, blijft wel. Daarom exporteert de bellijst standaard enkel je eigen gegevens, en de gegevens van Google alleen als tijdelijke werklijst.',
@@ -132,11 +145,7 @@ function beelden({ AB, qr }) {
         ${blok('slot', 'Eigen gegevens · blijvend', 'Bevestigd nummer, eigen kWp, status, notities en logboek.', GROEN)}
         ${blok('data', 'Export CSV', 'Standaard eigen gegevens. Google enkel als tijdelijke werklijst.', 'rgba(255,255,255,.4)')}</div>`, { AB, breed: BW, css: '.pn{padding:40px 70px}' }) });
 
-  // 11 · Opvolging managers
-  sc('Opvolging adviseurs', 'Managers volgen alles op in één scherm: per adviseur de bekeken kaarten, de parkings, de leads en de verrijkingen, en een tijdlijn van alle handelingen.',
-    'Voor managers', 'Opvolging<br><em>per adviseur</em>',
-    regels(regel('data', 'Kaarten, parkings, leads, verrijkt'), regel('check', 'Genoteerde leads'), regel('klok', 'Tijdlijn van alle handelingen')),
-    scherm(AB, '09-opvolging', 1210, 560, 'app.energie-compas.eu/apps/leadgen-log', [0, 0.1, 1, 0.65]));
+  // 11 · (v1.8.0) scène «Opvolging adviseurs» weggelaten: publiek = verkopers; leadgen-log blijft voor managers
 
   // 12 · Doelgroeplagen
   sc('Doelgroeplagen', 'Daarbovenop zijn er doelgroeplagen voor heel België: sportclubs met een parking die ook de buurt gebruikt, zorginstellingen, scholen en de opdrachtencentrale. Zo vind je ook concessieleads voor publieke laadpleinen.',
@@ -145,11 +154,11 @@ function beelden({ AB, qr }) {
     scherm(AB, '10-sport', 1110, 610, U_PLAN, [0.02, 0.28, 0.23, 0.67]));
 
   // 13 · Boodschap
-  L.push({ titel: 'Boodschap', tekst: 'Van parking tot afspraak, in één scherm: vinden, verrijken, bellen en opvolgen, met de cabine en het dak er meteen bij.',
+  L.push({ titel: 'Boodschap', tekst: 'Van parking tot ontwerp: vinden, verrijken en bellen in de Lead Generator, het bezoek met je smartphone, en het ontwerp in Energie-Compas.',
     html: basis(`<div style="margin:auto 0"><div style="margin-bottom:20px">${ecLogo(AB, 28)}</div>
-      <div style="font-size:40px;font-weight:800;line-height:1.18">Van parking<br>tot afspraak.</div>
-      <div style="margin-top:18px;font-size:24px;font-weight:700;color:${GROEN};line-height:1.3">Vinden · verrijken ·<br>bellen · opvolgen</div>
-      <div style="margin-top:18px;font-size:19px;color:#dfe6f0">Met de cabine en het dak er meteen bij.</div></div>`, { AB, bg: 'kmo-transitie-3', pos: 'right center', breed: 600 }) });
+      <div style="font-size:40px;font-weight:800;line-height:1.18">Van parking<br>tot ontwerp.</div>
+      <div style="margin-top:18px;font-size:24px;font-weight:700;color:${GROEN};line-height:1.3">Vinden · verrijken ·<br>bellen · bezoeken</div>
+      <div style="margin-top:18px;font-size:19px;color:#dfe6f0">Met Energie-Bezoek naar Energie-Compas.</div></div>`, { AB, bg: 'kmo-transitie-3', pos: 'right center', breed: 600 }) });
 
   // 14 · Eindbeeld
   L.push({ titel: 'Slot', eind: true, tekst: 'Probeer het zelf. Start met een demo.',
