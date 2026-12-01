@@ -76,7 +76,8 @@
 //   managers onbeperkt) · ZONNESTUDIE_EXTRA (5 per klik) · ZONNESTUDIE_MAAND_ADVISEUR / ZONNESTUDIE_LAGEN_ADVISEUR (50) · ZONNESTUDIE_LAGEN_MAAND (dataLayers per maand, standaard 900) · ZONNESTUDIE_INZICHT_MAAND
 //   (buildingInsights per maand, standaard 5.000) · ZONNESTUDIE=0 zet de functie uit · ZONNESTUDIE_AC (DC→AC, 0,85).
 
-const VERSIE = '1.16.0';   // 1.16.0 (01-12): POST /api/solar/batterij (deps.batterij) + GET /api/solar/cabines (deps.cabines) — Energie-Bezoek batterij en MS-cabines
+const VERSIE = '1.17.0';   // 1.17.0 (01-12): ec-teaser + naar-compas krijgen net (LS/MS) en cabine mee
+// was 1.16.0;   // 1.16.0 (01-12): POST /api/solar/batterij (deps.batterij) + GET /api/solar/cabines (deps.cabines) — Energie-Bezoek batterij en MS-cabines
 const APP_ID = 'gemeenteplan';
 const DAG30 = 30 * 24 * 3600 * 1000;
 const LAGEN_TTL = 50 * 60 * 1000;
@@ -435,7 +436,8 @@ module.exports = function mountZonnestudie(app, deps) {
         mwh: n(b.mwh, 0, 1e6), legplan: String(b.legplan || '').slice(0, 300),
         eur: b.eur && typeof b.eur === 'object' ? { zonder: n(b.eur.zonder, -1e8, 1e8), spot: n(b.eur.spot, -1e8, 1e8), sturing: n(b.eur.sturing, -1e8, 1e8) } : null,
         per_mwh: b.per_mwh && typeof b.per_mwh === 'object' ? { zonder: n(b.per_mwh.zonder, -1e4, 1e4), spot: n(b.per_mwh.spot, -1e4, 1e4), sturing: n(b.per_mwh.sturing, -1e4, 1e4) } : null,
-        beeld: String(b.beeld || '').slice(0, 20) || null };
+        beeld: String(b.beeld || '').slice(0, 20) || null,
+        net: (b.net === 'LS' || b.net === 'MS') ? b.net : null, cabine: b.cabine ? String(b.cabine).slice(0, 40) : null };   // v1.17.0
       // v1.5.0: wagenpark + laadresultaten (compact)
       try { if (b.vloot && typeof b.vloot === 'object') { const v = {}; ['personenwagen', 'bestelwagen', 'vrachtwagen'].forEach(k => { const a = Array.isArray(b.vloot[k]) ? b.vloot[k] : []; v[k] = [0, 1, 2, 3].map(i => Math.max(0, Math.min(5000, Math.round(+a[i] || 0)))); }); z.vloot = v; }
         if (b.venster && typeof b.venster === 'object') { z.venster = {}; ['personenwagen', 'bestelwagen', 'vrachtwagen'].forEach(k => { z.venster[k] = b.venster[k] === 'dag' ? 'dag' : 'nacht'; }); }
@@ -554,7 +556,7 @@ module.exports = function mountZonnestudie(app, deps) {
       const b = req.body || {}, vloot = {}, venster = {};
       ['personenwagen', 'bestelwagen', 'vrachtwagen'].forEach(k => { const a = b.vloot && Array.isArray(b.vloot[k]) ? b.vloot[k] : [];
         vloot[k] = [0, 1, 2, 3].map(i => Math.max(0, Math.min(5000, Math.round(+a[i] || 0)))); venster[k] = b.venster && b.venster[k] === 'dag' ? 'dag' : 'nacht'; });
-      const t = { adres: String(b.adres || '').slice(0, 200), kwp_max: Math.max(0, Math.min(100000, +b.kwp_max || 0)), vloot, venster };
+      const t = { net: b.net === 'LS' ? 'LS' : 'MS', adres: String(b.adres || '').slice(0, 200), kwp_max: Math.max(0, Math.min(100000, +b.kwp_max || 0)), vloot, venster };
       const uid = String(g0.u.id || ''), nu = Date.now(), h = TEASE.get(uid) || [];   // max. 20 per 10 min per gebruiker
       const recent = h.filter(x => nu - x < 600000); if (recent.length >= 20) return res.status(429).json({ ok: false, error: 'te_veel', melding: 'Even geduld — probeer over enkele minuten opnieuw.' });
       recent.push(nu); TEASE.set(uid, recent);
