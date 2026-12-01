@@ -1,13 +1,14 @@
 'use strict';
-// Uitlegvideo «Energie-Compas: van lead tot uitvoerbare offerte» (UITLEG.energiecompas; ewb.js v1.9.0, Johan 01-12-2026) — één video in
-// delen die de drie vorige (flows, partners, leadgen) samenvat in het perspectief van het Energie-Bezoek met DRIE sporen:
-//   0 · Energie-Compas: B2C en B2B, elektrificatie, lagere en stabielere €/MWh en €/km; eerste stap klein, rendabel, juiste richting.
-//   1 · Lead Generator (schermen uitleg-leadgen) + communities die hun eigen ledendata koppelen.
-//   2 · Het bezoek: drie adviseurs (laden/e-mobiliteit, energielevering, energieadvies/financiering) × drie invalshoeken
-//       (eigen productie, e-mobility, flex/batterij) in Energie-Bezoek (schermen uitleg-eb, demo Kortrijk, MS-cabine).
-//   3 · Energie-Compas: de afrekening volstaat → profiel, ontwerp, uitvoerbare offerte; uitvoering door een EPC onder toezicht
-//       (ECS Power, EME, Voltmaster, Elindus).
-//   Conclusie: minimale frictie, relevante touchpoints, convenient, simple makes volume; partners: no cure no pay, white label.
+// Uitlegvideo «Energie-Compas» (UITLEG.energiecompas; ewb.js v1.10.0, Johan 01-12-2026) — één video, opgebouwd als
+//   WHY (elektrificatie B2C/B2B, lagere en stabielere €/MWh en €/km; eerste stap klein, rendabel, juiste richting)
+//   WHAT (drie begeleiders/verkopers: laden en e-mobiliteit, energielevering, energieadvies en financiering × drie invalshoeken:
+//         eigen productie, e-mobility, flex/batterij)
+//   HOW (de flow in grote lijnen: Lead Generator → Energie-Bezoek → afrekening → Energie-Compas → offerte → realisatie door een EPC
+//        onder toezicht; daarna elke stap met schermen: Lead Generator, Energie-Bezoek (demo Kortrijk), mail naar de boekhouder,
+//        Energie-Compas (demo DEMO Productie BV: factuur, resultaat, rooster, offertes))
+//   BRANDING (eigen merk: app, rapport, mails; no cure no pay)
+//   ONS GELOOF (de transitie houdt bedrijven relevant; convenience, extreme CX, value before reward).
+// Schermen: fluctus-web ec-img/uitleg-leadgen/*, ec-img/uitleg-eb/raw-*, ec-img/uitleg-eb/ec-0N-* (EK-demo, 1280×767, niets bewaard).
 // Adressen en telefoonnummers staan enkel in beeld en worden niet uitgesproken.
 
 const BW = 1120, BH = 630;
@@ -60,102 +61,107 @@ const ic = (k, s = 22, kl = '#fff', w = 1.8) => `<svg width="${s}" height="${s}"
 const EB = require('./uitleg-eb.js');
 const { D, gsm, gsmMail, team, poweredBy, groeipad } = EB;
 
-// browserkader met een schermafbeelding van de Lead Generator (uitleg-leadgen); mk = [x,y,b,h] in fracties
-function scherm(AB, naam, w, h, url, mk, o = {}) {
-  const maxW = o.maxW || 600, maxH = o.maxH || 520, s = Math.min(maxW / w, (maxH - 30) / h), W = Math.round(w * s), H = Math.round(h * s);
-  const m = mk ? `<div style="position:absolute;left:${Math.round(mk[0] * W) - 4}px;top:${30 + Math.round(mk[1] * H) - 4}px;width:${Math.round(mk[2] * W) + 8}px;height:${Math.round(mk[3] * H) + 8}px;border:3px solid ${GROEN};border-radius:9px;box-shadow:0 0 0 9999px rgba(1,4,9,.32),0 0 20px rgba(5,176,80,.7)"></div>` : '';
+// browserkader met een schermafbeelding; crop = [x, y, b, h] in pixels van de bron, mk = [x,y,b,h] in fracties van de uitsnede
+function scherm(AB, pad, crop, url, mk, o = {}) {
+  const [cx, cy, cw, ch] = crop, bw = o.bw || 1280, bh = o.bh || 767;
+  const maxW = o.maxW || 600, maxH = o.maxH || 520, s = Math.min(maxW / cw, (maxH - 30) / ch), W = Math.round(cw * s), H = Math.round(ch * s);
+  const m = mk ? `<div style="position:absolute;left:${Math.round(mk[0] * W) - 4}px;top:${30 + Math.round(mk[1] * H) - 4}px;width:${Math.round(mk[2] * W) + 8}px;height:${Math.round(mk[3] * H) + 8}px;border:3px solid ${GROEN};border-radius:9px;box-shadow:0 0 0 9999px rgba(1,4,9,.30),0 0 20px rgba(5,176,80,.7)"></div>` : '';
   return `<div style="position:absolute;right:${o.right != null ? o.right : 40}px;top:50%;transform:translateY(-50%);width:${W}px;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 22px 60px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.18)">
     <div style="height:30px;background:#e8ecf2;display:flex;align-items:center;gap:7px;padding:0 12px"><i style="width:10px;height:10px;border-radius:50%;display:block;background:#ff5f57"></i><i style="width:10px;height:10px;border-radius:50%;display:block;background:#febc2e"></i><i style="width:10px;height:10px;border-radius:50%;display:block;background:#28c840"></i><div style="flex:1;margin-left:10px;height:19px;border-radius:6px;background:#fff;color:#5b6b85;font-size:11px;line-height:19px;padding:0 10px;font-family:Arial,sans-serif;white-space:nowrap;overflow:hidden">${esc(url)}</div></div>
-    <img src="${AB}/ec-img/uitleg-leadgen/${naam}.jpg" style="display:block;width:${W}px;height:${H}px">${m}</div>`;
+    <div style="position:relative;width:${W}px;height:${H}px;overflow:hidden"><img src="${AB}/ec-img/${pad}.jpg" style="position:absolute;left:${-Math.round(cx * s)}px;top:${-Math.round(cy * s)}px;width:${Math.round(bw * s)}px;height:${Math.round(bh * s)}px;max-width:none"></div>${m}</div>`;
 }
 
 function beelden({ AB, qr }) {
   const L = [];
   const regel = (t, k = 'check') => `<div style="display:flex;gap:10px;align-items:center;font-size:15px;line-height:1.35">${EB.ic(k, 18, GROEN, 2.4)}<span>${t}</span></div>`;
   const regels = (...r) => `<div style="display:flex;flex-direction:column;gap:10px;margin-top:18px">${r.map(x => Array.isArray(x) ? regel(x[0], x[1]) : regel(x)).join('')}</div>`;
-  const stap = (n, t) => `<div style="display:flex;gap:11px;align-items:flex-start"><span style="flex:none;width:26px;height:26px;border-radius:50%;background:${GROEN};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px">${n}</span><span style="font-size:15px;line-height:1.35;padding-top:2px">${t}</span></div>`;
-  const stappen = (...r) => `<div style="display:flex;flex-direction:column;gap:11px;margin-top:18px">${r.map((t, i) => stap(i + 1, t)).join('')}</div>`;
-  const deel = (n, t) => `<div class="ey">Deel ${n} · ${t}</div>`;
-  const DL = ['ENERGIE-COMPAS · DEEL 0 · WAAROM', 'ENERGIE-COMPAS · DEEL 1 · LEAD GENERATOR', 'ENERGIE-COMPAS · DEEL 2 · HET BEZOEK', 'ENERGIE-COMPAS · DEEL 3 · DE OFFERTE'];
-  const metGsm = (titel, tekst, inhoud, naam, mk, d) => L.push({ titel, tekst, html: basis(inhoud, { AB, breed: 600, los: gsm(AB, naam, mk, { right: 130 }), merkTekst: DL[d] }) });
-  const U_KAART = 'app.energie-compas.eu/apps/gemeentekaart · Roeselare';
+  const ey = t => `<div class="ey">${t}</div>`;
+  const M = { why: 'ENERGIE-COMPAS · WHY', what: 'ENERGIE-COMPAS · WHAT', how: 'ENERGIE-COMPAS · HOW', brand: 'ENERGIE-COMPAS · BRANDING', geloof: 'ENERGIE-COMPAS · WAAROM WE GELOVEN' };
+  const metGsm = (titel, tekst, inhoud, naam, mk) => L.push({ titel, tekst, html: basis(inhoud, { AB, breed: 600, los: gsm(AB, naam, mk, { right: 130 }), merkTekst: M.how }) });
+  const metScherm = (titel, tekst, inhoud, pad, crop, url, mk, o = {}) => L.push({ titel, tekst, html: basis(inhoud, { AB, breed: o.breed || 440, los: scherm(AB, pad, crop, url, mk, o), merkTekst: M.how }) });
+  const U_KAART = 'app.energie-compas.eu/apps/gemeentekaart · Roeselare', U_EK = 'energie-compas.eu/apps/ek · DEMO Productie BV';
 
   // ── Aankondiging
-  L.push({ titel: 'Aankondiging', tekst: 'Energie-Compas in vier delen: waarom we elektrificeren, hoe je de juiste bedrijven vindt, hoe drie adviseurs met één bezoek drie kansen tonen, en hoe één factuur volstaat voor een uitvoerbare offerte.',
+  L.push({ titel: 'Aankondiging', tekst: 'Energie-Compas: waarom het bestaat, wat het doet, hoe het werkt, stap voor stap, en waarom we erin geloven.',
     html: basis(`<div style="margin-top:auto;margin-bottom:auto">
       <div class="lgr">${ecLogo(AB, 30)}</div>
       <div class="ey">Uitleg · voor adviseurs en partners</div>
-      <h1 style="font-size:40px">Van lead tot<br><em>uitvoerbare offerte</em></h1>
-      <div style="display:flex;flex-direction:column;gap:8px;margin-top:22px">${['0 · Energie-Compas', '1 · Lead Generator', '2 · Het bezoek: drie adviseurs, drie invalshoeken', '3 · Eén factuur: profiel, ontwerp, offerte'].map(t => `<span class="chip" style="align-self:flex-start">${t}</span>`).join('')}</div></div>`, { AB, bg: 'b00-basis', pos: 'center' }) });
+      <h1 style="font-size:42px">Energie-Compas</h1>
+      <div class="sub">Van lead tot uitvoerbare offerte, en waarom we erin geloven.</div>
+      <div style="display:flex;gap:8px;margin-top:22px;flex-wrap:wrap">${['Why', 'What', 'How', 'Branding', 'Ons geloof'].map(t => `<span class="chip">${t}</span>`).join('')}</div></div>`, { AB, bg: 'b00-basis', pos: 'center' }) });
 
-  // ── DEEL 0 · Energie-Compas
+  // ── WHY
   const kol = (k, kop, t) => `<div class="kaart" style="flex:1;padding:16px"><div style="display:flex;gap:10px;align-items:center">${EB.ic(k, 24, GROEN, 2)}<span style="font-size:17px;font-weight:700">${kop}</span></div><div style="font-size:13.5px;color:#cdd6e3;margin-top:8px;line-height:1.45">${t}</div></div>`;
-  L.push({ titel: 'Elektrificatie', tekst: 'Gezinnen en bedrijven elektrificeren: hun wagens, hun verwarming, hun processen. Wie dat slim doet, krijgt een lagere en stabielere prijs per megawattuur, en per kilometer.',
-    html: basis(`${deel(0, 'Energie-Compas')}<h1 style="font-size:32px">Elektrificeren met een<br><em>lagere en stabielere</em> prijs</h1>
+  L.push({ titel: 'Why: elektrificatie', tekst: 'Waarom? Gezinnen en bedrijven elektrificeren: hun wagens, hun verwarming, hun processen. Wie dat slim doet, krijgt een lagere en stabielere prijs per megawattuur, en per kilometer.',
+    html: basis(`${ey('Why')}<h1 style="font-size:32px">Elektrificeren met een<br><em>lagere en stabielere</em> prijs</h1>
       <div style="display:flex;gap:12px;margin-top:22px">${kol('bouw', 'B2C', 'Gezinnen: wagen, warmtepomp, zon en een thuisbatterij.')}${kol('bord', 'B2B', 'Bedrijven: vloot, processen, zon, batterij en de aansluiting.')}</div>
-      <div style="display:flex;gap:12px;margin-top:14px">${kol('euro', '€ per MWh', 'Lager en stabieler: minder afhankelijk van piekprijzen.')}${kol('wagen', '€ per km', 'Laden op goedkope uren en eigen zon.')}</div>`, { AB, bg: 'kmo-transitie-1', pos: 'right center', breed: 660, merkTekst: DL[0] }) });
-  L.push({ titel: 'Eerste stap', tekst: 'De eerste stap in de elektrificatie is beter klein: rendabel, maar in de juiste richting. Daarna komt er elk jaar een stap bij, met meer wagens, meer zon of een batterij. Daarvoor is er Energie-Compas.',
-    html: basis(`${deel(0, 'Energie-Compas')}<h1 style="font-size:32px">De eerste stap: <em>klein</em>,<br>rendabel, juiste richting</h1>${groeipad()}
-      <div class="sub" style="margin-top:22px">Jaar na jaar een stap: meer wagens · meer zon · een batterij</div>`, { AB, bg: 'w11-di', pos: 'left center', rechts: true, merkTekst: DL[0] }) });
+      <div style="display:flex;gap:12px;margin-top:14px">${kol('euro', '€ per MWh', 'Lager en stabieler: minder afhankelijk van piekprijzen.')}${kol('wagen', '€ per km', 'Laden op goedkope uren en eigen zon.')}</div>`, { AB, bg: 'kmo-transitie-1', pos: 'right center', breed: 660, merkTekst: M.why }) });
+  L.push({ titel: 'Why: eerste stap', tekst: 'De eerste stap is beter klein: rendabel, maar in de juiste richting. Daarna komt er elk jaar een stap bij, met meer wagens, meer zon of een batterij.',
+    html: basis(`${ey('Why')}<h1 style="font-size:32px">De eerste stap: <em>klein</em>,<br>rendabel, juiste richting</h1>${groeipad()}
+      <div class="sub" style="margin-top:22px">Jaar na jaar een stap: meer wagens · meer zon · een batterij</div>`, { AB, bg: 'w11-di', pos: 'left center', rechts: true, merkTekst: M.why }) });
 
-  // ── DEEL 1 · Lead Generator
-  L.push({ titel: 'Lead Generator: de kaart', tekst: 'Het begint bij de Lead Generator. Per gemeente zie je de bedrijfsparkings, de middenspanningscabines met hun restcapaciteit, en de bestaande laadpalen.',
-    html: basis(`${deel(1, 'Lead Generator')}<h1 style="font-size:30px">Parkings, cabines<br>en <em>laadpalen</em></h1>${regels('Bedrijfsparkings per gemeente', 'MS-cabines met restcapaciteit', 'Bestaande laadpalen')}`,
-      { AB, breed: 440, los: scherm(AB, '02-kaart', 1470, 800, U_KAART, [0, 0.07, 0.225, 0.93]), merkTekst: DL[1] }) });
-  L.push({ titel: 'Lead Generator: verrijken en bellen', tekst: 'Met één klik verrijk je een plek met het bedrijf, het telefoonnummer en het zonnepotentieel van het dak. Alles komt in de bellijst, met de opvolging per lead.',
-    html: basis(`${deel(1, 'Lead Generator')}<h1 style="font-size:30px">Verrijken,<br><em>bellen</em>, opvolgen</h1>${regels(['Bedrijf, telefoon, website', 'tel'], ['kWp op het dak', 'zon'], 'Bellijst en opvolging per lead')}`,
-      { AB, breed: 440, los: scherm(AB, '05-verrijkt', 1000, 648, U_KAART, [0.01, 0.48, 0.32, 0.43]), merkTekst: DL[1] }) });
-  const knoop = (t, x, y, kl) => `<div style="position:absolute;left:${x}px;top:${y}px;transform:translate(-50%,-50%);padding:8px 14px;border-radius:999px;background:${kl};font-weight:700;font-size:14px;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.35)">${t}</div>`;
-  L.push({ titel: 'Communities', tekst: 'En bestaande communities, zoals een energiegemeenschap, een ondernemersclub of een sportfederatie, kunnen hun eigen ledendata koppelen aan de kaart. Zo worden hun leden meteen zichtbare kansen.',
-    html: basis(`${deel(1, 'Lead Generator')}<h1 style="font-size:30px">Communities koppelen<br>hun <em>eigen data</em></h1>${regels('Energiegemeenschap', 'Ondernemersclub', 'Sportfederatie', ['Leden = zichtbare kansen op de kaart', 'pijl'])}`,
-      { AB, breed: 520, merkTekst: DL[1], los: `<div style="position:absolute;right:70px;top:50%;transform:translateY(-50%);width:420px;height:360px">
-        <svg width="420" height="360" style="position:absolute;inset:0">${[[80, 70], [340, 70], [80, 290], [340, 290]].map(([x, y]) => `<line x1="210" y1="180" x2="${x}" y2="${y}" stroke="rgba(5,176,80,.5)" stroke-width="2" stroke-dasharray="6 6"/>`).join('')}</svg>
-        <div style="position:absolute;left:130px;top:100px;width:160px;height:160px;border-radius:50%;background:#1a2846;border:2px solid ${GROEN};display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 0 40px rgba(5,176,80,.35)">${EB.ic('kompas', 34, GROEN, 2)}<span style="font-size:13px;font-weight:700;margin-top:6px">Lead Generator</span></div>
-        ${knoop('Energiegemeenschap', 80, 70, GROEN)}${knoop('Ondernemersclub', 340, 70, GROEN)}${knoop('Sportfederatie', 80, 290, GROEN)}${knoop('Eigen ledenlijst', 340, 290, '#2c4a7a')}</div>` }) });
-
-  // ── DEEL 2 · Het bezoek: drie adviseurs, drie invalshoeken
-  const cel = (t, k) => `<div style="display:flex;gap:8px;align-items:center;font-size:14px">${EB.ic(k, 18, GROEN, 2.2)}${t}</div>`;
-  L.push({ titel: 'Drie adviseurs, drie invalshoeken', tekst: 'Op het bezoek komen drie soorten adviseurs: voor laden en e-mobiliteit, voor energielevering, en voor energieadvies en financiering. Elk vertrekt vanuit zijn eigen vak, maar samen tonen ze drie kansen: eigen productie, e-mobility, en flexibiliteit met een batterij. Altijd in dezelfde app: Energie-Bezoek.',
-    html: basis(`${deel(2, 'Het bezoek')}<h1 style="font-size:30px">Drie adviseurs,<br><em>drie invalshoeken</em>, één app</h1>
+  // ── WHAT: drie persona's × drie invalshoeken
+  const cel = (t, k) => `<div style="display:flex;gap:8px;align-items:center;font-size:14.5px">${EB.ic(k, 18, GROEN, 2.2)}${t}</div>`;
+  L.push({ titel: 'What: drie begeleiders, drie invalshoeken', tekst: 'Wat? Drie begeleiders: de adviseur voor laden en e-mobiliteit, de energieleverancier, en de energieadviseur voor advies en financiering. Elk vertrekt vanuit zijn eigen vak, maar samen tonen ze drie invalshoeken: eigen productie, e-mobility, en flex met een batterij.',
+    html: basis(`${ey('What')}<h1 style="font-size:30px">Drie begeleiders,<br><em>drie invalshoeken</em></h1>
       <div style="display:flex;gap:14px;margin-top:22px;align-items:stretch">
-        <div class="kaart" style="flex:1"><div style="font-size:12px;color:#9fb0c8;font-weight:700;letter-spacing:1.5px">DRIE ADVISEURS</div><div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">${cel('Laden en e-mobiliteit', 'wagen')}${cel('Energielevering', 'bliksem')}${cel('Energieadvies en financiering', 'euro')}</div></div>
+        <div class="kaart" style="flex:1"><div style="font-size:12px;color:#9fb0c8;font-weight:700;letter-spacing:1.5px">DRIE BEGELEIDERS · VERKOPERS</div><div style="display:flex;flex-direction:column;gap:11px;margin-top:12px">${cel('Laden en e-mobiliteit', 'wagen')}${cel('Energielevering', 'bliksem')}${cel('Energieadvies en financiering', 'euro')}</div></div>
         <div style="align-self:center">${EB.ic('pijl', 30, GROEN, 2.4)}</div>
-        <div class="kaart" style="flex:1;border-color:rgba(5,176,80,.55)"><div style="font-size:12px;color:#9fb0c8;font-weight:700;letter-spacing:1.5px">DRIE INVALSHOEKEN</div><div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">${cel('Eigen productie (zon)', 'stabiel')}${cel('E-mobility (laden)', 'wagen')}${cel('Flex (batterij)', 'sturing')}</div></div></div>
-      <div style="display:flex;align-items:center;gap:10px;margin-top:18px">${EB.ic('gsm', 22, GROEN, 2)}<span style="font-size:15px;font-weight:600">Allemaal in Energie-Bezoek</span>${EB.ic('pijl', 18, GROEN, 2.4)}${ecLogo(AB, 18)}</div>`, { AB, breed: BW, css: '.pn{padding:40px 64px}', merkTekst: DL[2] }) });
-  metGsm('Eigen productie', `Eigen productie: na de locatie en het projectnummer legt de app panelen op elk dak van de site, met het vermogen en de opbrengst per jaar.`,
-    `${deel(2, 'Eigen productie')}<h1 style="font-size:32px">Zon op<br>elk <em>dak</em></h1>${regels('Locatie bevestigen → projectnummer', `${D.kwp} kWp · ${D.mwh} MWh per jaar`, 'Uitgelijnd met de dakrand')}`, 'raw-03-zon', [0.015, 0.79, 0.97, 0.07], 2);
-  metGsm('E-mobility', 'E-mobility: het wagenpark voor vier jaar, met de kost per honderd kilometer, en welke aansluiting en welk laadvermogen daarvoor nodig zijn. Bovenaan kies je laagspanning of middenspanning.',
-    `${deel(2, 'E-mobility')}<h1 style="font-size:32px">Het wagenpark,<br><em>vier jaar</em> vooruit</h1>${regels('Kost per 100 km, met en zonder sturing', 'Aansluiting = energie, laadpalen = vermogen', 'LS of MS bovenaan')}`, 'raw-08-laden-ms', [0.0, 0.085, 1, 0.1], 2);
-  metGsm('Flex: de cabine', 'Flex begint bij de aansluiting. Op de luchtfoto staan de middenspanningscabines in de buurt, met hun restcapaciteit. Tik de cabine van de klant aan, en de app weet dat het om middenspanning gaat.',
-    `${deel(2, 'Flex')}<h1 style="font-size:32px">De cabine<br>van de <em>klant</em></h1>${regels('MS-cabines in de buurt', 'Restcapaciteit afname en injectie', 'Aantikken = middenspanning')}`, 'raw-07-cabine', [0.0, 0.145, 0.57, 0.17], 2);
-  metGsm('Conclusie met batterij', 'De conclusie past op één scherm: de prijs per megawattuur, de kost per kilometer, het rendement, de terugverdientijd, en wat een batterij doet. Hier: vijfenzeventig kVA minder piek, en meer dan negentigduizend kilometer per jaar op eigen zon.',
-    `${deel(2, 'Conclusie')}<h1 style="font-size:32px">Eén scherm,<br><em>vijf cijfers</em></h1>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px">
-        <div class="kaart"><div style="font-size:12px;color:#9fb0c8;font-weight:600">STROOM</div><div class="n" style="font-size:22px;font-weight:800">€ 213 → € 127<span style="font-size:12px"> /MWh</span></div></div>
-        <div class="kaart"><div style="font-size:12px;color:#9fb0c8;font-weight:600">RENDEMENT · TVT</div><div class="n" style="font-size:22px;font-weight:800">26,5 % · 4,9 j</div></div>
-        <div class="kaart" style="grid-column:1/3;border-color:rgba(5,176,80,.6)"><div style="font-size:12px;color:#9fb0c8;font-weight:600">BATTERIJ · TYPISCH MS-BEDRIJF</div><div class="n" style="font-size:22px;font-weight:800">− 75 kVA piek · + 92.100 km/jaar op eigen zon</div></div></div>`, 'raw-09-conclusie-batt', [0.015, 0.455, 0.97, 0.1], 2);
+        <div class="kaart" style="flex:1;border-color:rgba(5,176,80,.55)"><div style="font-size:12px;color:#9fb0c8;font-weight:700;letter-spacing:1.5px">DRIE INVALSHOEKEN</div><div style="display:flex;flex-direction:column;gap:11px;margin-top:12px">${cel('Eigen productie · zon', 'zon')}${cel('E-mobility · laden', 'wagen')}${cel('Flex · batterij', 'sturing')}</div></div></div>`, { AB, breed: BW, css: '.pn{padding:40px 64px}', merkTekst: M.what }) });
 
-  // ── DEEL 3 · Energie-Compas: factuur → profiel → ontwerp → offerte → uitvoering
-  L.push({ titel: 'De afrekening', tekst: 'Iedereen wordt afgerekend op de afrekening. Daarom vraagt de app met één knop de afrekening op bij de boekhouder, met het dossieradres in kopie en het projectnummer in het onderwerp.',
-    html: basis(`${deel(3, 'De offerte')}<h1 style="font-size:32px">Iedereen wordt afgerekend<br>op de <em>afrekening</em></h1>
-      ${stappen('Eén knop in de conclusie', 'Mail naar de boekhouder', 'dossier@energie-compas.eu in kopie', 'Facturen vanzelf in het dossier')}`, { AB, breed: 600, los: gsmMail({ right: 140 }), merkTekst: DL[3] }) });
-  const pijlrij = (...t) => `<div style="display:flex;align-items:center;gap:8px;margin-top:24px;flex-wrap:wrap">${t.map((x, i) => `<div class="kaart" style="padding:12px 14px;text-align:center;min-width:118px"><div style="font-size:12px;color:#9fb0c8;font-weight:700;letter-spacing:1px">${x[0]}</div><div style="font-size:15px;font-weight:700;margin-top:3px">${x[1]}</div></div>${i < t.length - 1 ? EB.ic('pijl', 20, GROEN, 2.4) : ''}`).join('')}</div>`;
-  L.push({ titel: 'Eén factuur volstaat', tekst: 'In Energie-Compas volstaat die ene factuur. Ze levert het verbruiksprofiel, het ontwerp met zon, laden en batterij, en een uitvoerbare offerte. Met het mandaat voor de kwartierdata wordt het exact, en groeit het project jaar na jaar mee.',
-    html: basis(`${deel(3, 'Energie-Compas')}<h1 style="font-size:32px">Eén factuur volstaat</h1>
-      ${pijlrij(['STAP 1', 'Factuur'], ['STAP 2', 'Profiel'], ['STAP 3', 'Ontwerp'], ['STAP 4', 'Uitvoerbare offerte'])}
-      <div class="sub" style="margin-top:22px">Exact met het mandaat voor de kwartierdata · groeipad jaar 1 tot 4</div>`, { AB, bg: 'kmo-transitie-4', pos: 'right center', breed: 760, merkTekst: DL[3] }) });
-  L.push({ titel: 'Uitvoering onder toezicht', tekst: 'De uitvoering gebeurt door een EPC-bedrijf, onder toezicht van Energie-Compas. ECS Power installeert, EME bouwt het bord, Voltmaster levert de sturing, en Elindus levert de stroom, met toegang tot de spotmarkt en de onbalans.',
-    html: basis(`${deel(3, 'Uitvoering')}<h1 style="font-size:30px">Realisatie door een EPC,<br><em>onder toezicht</em></h1>${team({ mt: 18 })}`, { AB, bg: 'kmo-transitie-3', pos: 'right center', breed: 660, merkTekst: DL[3] }) });
+  // ── HOW: de flow in grote lijnen
+  const fs = [['kompas', 'Lead Generator', 'vinden en bellen'], ['gsm', 'Energie-Bezoek', 'de kansen ter plaatse'], ['bord', 'Afrekening', 'via de boekhouder'], ['sturing', 'Energie-Compas', 'profiel en ontwerp'], ['check', 'Offerte', 'uitvoerbaar'], ['bouw', 'Realisatie', 'EPC onder toezicht']];
+  L.push({ titel: 'How: de flow', tekst: 'Hoe? In grote lijnen zes stappen. De Lead Generator vindt de bedrijven. Het Energie-Bezoek toont ter plaatse de kansen. De afrekening komt via de boekhouder. Energie-Compas maakt het profiel en het ontwerp. Dan volgt een uitvoerbare offerte, en de realisatie door een EPC, onder ons toezicht.',
+    html: basis(`${ey('How · de flow')}<h1 style="font-size:32px">Zes stappen,<br>van <em>lead tot realisatie</em></h1>
+      <div style="display:flex;align-items:stretch;gap:6px;margin-top:26px">${fs.map((f, i) => `<div class="kaart" style="flex:1;padding:12px 8px;text-align:center"><div style="width:40px;height:40px;margin:0 auto;border-radius:11px;background:rgba(5,176,80,.16);display:flex;align-items:center;justify-content:center">${EB.ic(f[0], 22, GROEN, 2)}</div><div style="font-size:11px;color:#9fb0c8;font-weight:700;letter-spacing:1px;margin-top:8px">STAP ${i + 1}</div><div style="font-size:14px;font-weight:700;margin-top:2px">${f[1]}</div><div style="font-size:12px;color:#b9c4d6;margin-top:3px">${f[2]}</div></div>${i < fs.length - 1 ? `<div style="align-self:center">${EB.ic('pijl', 16, GROEN, 2.4)}</div>` : ''}`).join('')}</div>`, { AB, breed: BW, css: '.pn{padding:40px 50px}', merkTekst: M.how }) });
 
-  // ── Conclusie
-  const pr = (k, t, sub) => `<div class="kaart" style="padding:14px 16px;display:flex;gap:14px;align-items:center"><span style="flex:none;width:42px;height:42px;border-radius:11px;background:rgba(5,176,80,.16);display:flex;align-items:center;justify-content:center">${EB.ic(k, 24, GROEN, 2)}</span><div><div style="font-size:19px;font-weight:800">${t}</div><div style="font-size:13px;color:#b9c4d6;margin-top:2px">${sub}</div></div></div>`;
-  L.push({ titel: 'Conclusie', tekst: 'Wat het verschil maakt? Minimale frictie. Effectieve en relevante touchpoints. Convenient voor de klant en voor de adviseur. En: simple makes volume.',
-    html: basis(`<div class="ey">Conclusie</div><h1 style="font-size:32px">Simple makes <em>volume</em></h1>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:22px">${pr('check', 'Minimale frictie', 'Eén bezoek, één factuur')}${pr('gsm', 'Relevante touchpoints', 'Lead, bezoek, afrekening, offerte')}${pr('stabiel', 'Convenient', 'Voor klant en adviseur')}${pr('pijl', 'Simple makes volume', 'Elke adviseur, elke dag')}</div>`, { AB, breed: BW, css: '.pn{padding:40px 64px}' }) });
-  L.push({ titel: 'Voor partners', tekst: 'En voor partners: no cure, no pay, en in je eigen merk, white label.',
-    html: basis(`<div style="margin:auto 0"><div class="lgr">${ecLogo(AB, 28)}</div><div class="ey">Voor partners</div>
-      <div style="font-size:46px;font-weight:800;line-height:1.15">No cure,<br>no pay.</div>
-      <div style="margin-top:16px;font-size:28px;font-weight:700;color:${GROEN}">In je eigen merk: white label.</div></div>`, { AB, bg: 'w12-do', pos: 'left center', rechts: true }) });
+  // ── HOW: elke stap met schermen
+  metScherm('Stap 1: Lead Generator', 'Stap één, de Lead Generator. Per gemeente zie je de bedrijfsparkings, de middenspanningscabines met hun restcapaciteit, en de bestaande laadpalen.',
+    `${ey('Stap 1 · Lead Generator')}<h1 style="font-size:30px">Parkings, cabines<br>en <em>laadpalen</em></h1>${regels('Bedrijfsparkings per gemeente', 'MS-cabines met restcapaciteit', 'Bestaande laadpalen')}`,
+    'uitleg-leadgen/02-kaart', [0, 0, 1470, 800], U_KAART, [0, 0.07, 0.225, 0.93], { bw: 1470, bh: 800 });
+  metScherm('Stap 1: verrijken en bellen', 'Met één klik verrijk je een plek met het bedrijf, het telefoonnummer en het zonnepotentieel van het dak. In de bellijst volg je elke lead op, tot een afspraak.',
+    `${ey('Stap 1 · Lead Generator')}<h1 style="font-size:30px">Verrijken,<br><em>bellen</em>, opvolgen</h1>${regels(['Bedrijf, telefoon, website', 'tel'], ['kWp op het dak', 'zon'], 'Bellijst tot de afspraak')}`,
+    'uitleg-leadgen/05-verrijkt', [0, 0, 1000, 648], U_KAART, [0.01, 0.48, 0.32, 0.43], { bw: 1000, bh: 648 });
+  metGsm('Stap 2: het bezoek', 'Stap twee, het Energie-Bezoek op de smartphone. Zet het vizier op het gebouw en bevestig: het bezoek krijgt meteen een projectnummer.',
+    `${ey('Stap 2 · Energie-Bezoek')}<h1 style="font-size:32px">Vizier op het gebouw,<br>meteen een <em>projectnummer</em></h1>${regels('Adres of «Hier»', 'Bevestig de locatie', 'Projectnummer linksboven')}`, 'raw-02-project', [0.015, 0.008, 0.215, 0.03]);
+  metGsm('Stap 2: eigen productie', 'Eigen productie: de app legt panelen op elk dak van de site, met het vermogen en de opbrengst per jaar.',
+    `${ey('Stap 2 · Eigen productie')}<h1 style="font-size:32px">Zon op<br>elk <em>dak</em></h1>${regels(`${D.kwp} kWp · ${D.mwh} MWh per jaar`, 'Uitgelijnd met de dakrand', 'Zone vergeten? Zelf toevoegen')}`, 'raw-03-zon', [0.015, 0.79, 0.97, 0.07]);
+  metGsm('Stap 2: e-mobility', 'E-mobility: het wagenpark voor vier jaar, met de kost per honderd kilometer, en de aansluiting en het laadvermogen die daarvoor nodig zijn.',
+    `${ey('Stap 2 · E-mobility')}<h1 style="font-size:32px">Het wagenpark,<br><em>vier jaar</em> vooruit</h1>${regels('Kost per 100 km, met en zonder sturing', 'Aansluiting = energie, laadpalen = vermogen', 'LS of MS')}`, 'raw-08-laden-ms', [0.0, 0.085, 1, 0.1]);
+  metGsm('Stap 2: flex', 'Flex begint bij de aansluiting. Op de luchtfoto staan de middenspanningscabines in de buurt. Tik de cabine van de klant aan.',
+    `${ey('Stap 2 · Flex')}<h1 style="font-size:32px">De cabine<br>van de <em>klant</em></h1>${regels('MS-cabines in de buurt', 'Restcapaciteit afname en injectie', 'Aantikken = middenspanning')}`, 'raw-07-cabine', [0.0, 0.145, 0.57, 0.17]);
+  metGsm('Stap 2: conclusie', 'De conclusie past op één scherm: de prijs per megawattuur, de kost per kilometer, het rendement, de terugverdientijd, en wat een batterij doet aan de piek en aan de kilometers op eigen zon.',
+    `${ey('Stap 2 · Conclusie')}<h1 style="font-size:32px">Eén scherm,<br><em>vijf cijfers</em></h1>${regels('€ 213 → € 127 per MWh', 'Rendement 26,5 % · 4,9 jaar', ['Batterij: − 75 kVA piek', 'sturing'], ['+ 92.100 km/jaar op eigen zon', 'zon'])}`, 'raw-09-conclusie-batt', [0.015, 0.095, 0.97, 0.47]);
+  L.push({ titel: 'Stap 3: de afrekening', tekst: 'Stap drie. Iedereen wordt afgerekend op de afrekening. Met één knop gaat er een mail naar de boekhouder, en de facturen komen vanzelf in het dossier.',
+    html: basis(`${ey('Stap 3 · Afrekening')}<h1 style="font-size:32px">Iedereen wordt afgerekend<br>op de <em>afrekening</em></h1>${regels('Eén knop in de conclusie', 'Mail naar de boekhouder', 'dossier@energie-compas.eu in kopie', 'Facturen vanzelf in het dossier')}`, { AB, breed: 600, los: gsmMail({ right: 140 }), merkTekst: M.how }) });
+  metScherm('Stap 4: de factuur in Energie-Compas', 'Stap vier, Energie-Compas. De factuur wordt gelezen: het verbruik, het toegangsvermogen, de spanning. Met het mandaat volgt het echte kwartierprofiel.',
+    `${ey('Stap 4 · Energie-Compas')}<h1 style="font-size:30px">De factuur,<br><em>gelezen</em></h1>${regels('Jaarverbruik en toegangsvermogen', 'Laagspanning of middenspanning', 'Met het mandaat: het kwartierprofiel')}`,
+    'uitleg-eb/ec-01-factuur', [170, 95, 940, 672], U_EK, [0.02, 0.62, 0.96, 0.25]);
+  metScherm('Stap 4: het ontwerp', 'Uit die ene factuur volgt het ontwerp: hier honderdvijftig kilowattpiek zon, een batterij van tweehonderdvijftig kilowattuur, en slim laden voor zesenveertig wagens. Vierenvijftigduizend euro besparing per jaar, terugverdiend in minder dan vier jaar.',
+    `${ey('Stap 4 · Energie-Compas')}<h1 style="font-size:30px">Eén factuur,<br>een <em>ontwerp</em></h1>${regels('€ 54k besparing per jaar', 'Terugverdiend in 3,9 jaar', ['150 kWp · 250 kWh · 46 EV’s', 'zon'], ['Past op 130 kVA', 'stabiel'])}`,
+    'uitleg-eb/ec-02-resultaat', [170, 92, 940, 560], U_EK, [0.02, 0.37, 0.96, 0.45]);
+  metScherm('Stap 4: zelf kiezen', 'In het rooster kies je zelf een andere combinatie van zon en batterij. Elk vakje toont het rendement, en het advies is aangeduid.',
+    `${ey('Stap 4 · Energie-Compas')}<h1 style="font-size:30px">Kies zelf<br>je <em>combinatie</em></h1>${regels('Zon × batterij in één rooster', 'Rendement, besparing, terugverdientijd', 'Het advies is aangeduid')}`,
+    'uitleg-eb/ec-03-rooster', [170, 92, 940, 675], U_EK, [0.02, 0.66, 0.96, 0.33]);
+  L.push({ titel: 'Stap 5 en 6: offerte en realisatie', tekst: 'Stap vijf en zes. Installateurs dienen een uitvoerbare offerte in, Energie-Compas rekent ze door met hun eigen prijs, en de klant bevestigt. De realisatie gebeurt door een EPC, onder ons toezicht, met ECS Power, EME, Voltmaster en Elindus.',
+    html: basis(`${ey('Stap 5 en 6 · Offerte en realisatie')}<h1 style="font-size:28px">Uitvoerbare offerte,<br>realisatie <em>onder toezicht</em></h1>${team({ mt: 16 })}`,
+      { AB, breed: 600, merkTekst: M.how, los: scherm(AB, 'uitleg-eb/ec-04-offertes', [170, 240, 940, 150], U_EK, null, { right: 40, maxW: 440, maxH: 220 }) }) });
+
+  // ── BRANDING
+  const br = (k, t, sub) => `<div class="kaart" style="padding:14px 16px;display:flex;gap:14px;align-items:center"><span style="flex:none;width:42px;height:42px;border-radius:11px;background:rgba(5,176,80,.16);display:flex;align-items:center;justify-content:center">${EB.ic(k, 24, GROEN, 2)}</span><div><div style="font-size:18px;font-weight:800">${t}</div><div style="font-size:13px;color:#b9c4d6;margin-top:2px">${sub}</div></div></div>`;
+  L.push({ titel: 'Branding', tekst: 'Alles kan in je eigen merk: de app, het rapport en de mails, met je logo en je kleuren. En voor partners geldt: no cure, no pay.',
+    html: basis(`${ey('Branding')}<h1 style="font-size:32px">In je <em>eigen merk</em></h1>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:22px">${br('gsm', 'De app', 'Energie-Bezoek met je logo')}${br('bord', 'Het rapport', 'Je kleuren, je naam')}${br('mail', 'De mails', 'Naar je klant, in je stijl')}${br('check', 'No cure, no pay', 'Je betaalt bij resultaat')}</div>`, { AB, breed: BW, css: '.pn{padding:40px 64px}', merkTekst: M.brand }) });
+
+  // ── ONS GELOOF
+  L.push({ titel: 'Ons geloof', tekst: 'Waarom doen we dit? We geloven dat de transitie bedrijven helpt om relevant te zijn, en relevant te blijven: met energie die goedkoper, stabieler en meer van henzelf is.',
+    html: basis(`<div style="margin:auto 0"><div class="lgr">${ecLogo(AB, 28)}</div>${ey('Waarom we geloven')}
+      <div style="font-size:38px;font-weight:800;line-height:1.2">De transitie houdt<br>bedrijven <span style="color:${GROEN}">relevant</span>.</div>
+      <div style="margin-top:18px;font-size:19px;color:#dfe6f0;line-height:1.5">Energie die goedkoper, stabieler<br>en meer van henzelf is.</div></div>`, { AB, bg: 'kmo-transitie-3', pos: 'right center', breed: 620, merkTekst: M.geloof }) });
+  const kz = (t, sub) => `<div class="kaart" style="padding:16px;flex:1"><div style="font-size:21px;font-weight:800;color:${GROEN}">${t}</div><div style="font-size:13.5px;color:#cdd6e3;margin-top:6px;line-height:1.45">${sub}</div></div>`;
+  L.push({ titel: 'Onze keuzes', tekst: 'Daarom kozen we voor convenience, voor een extreme klantervaring, en voor value before reward: eerst tonen wat het oplevert, en pas daarna verdienen we.',
+    html: basis(`${ey('Waarom we zo kozen')}<h1 style="font-size:32px">Eerst waarde,<br>dan <em>beloning</em></h1>
+      <div style="display:flex;gap:12px;margin-top:22px">${kz('Convenience', 'Eén bezoek, één factuur, geen gedoe.')}${kz('Extreme CX', 'Elke stap helder, snel en mooi, voor klant en adviseur.')}${kz('Value before reward', 'Eerst tonen wat het oplevert, pas daarna verdienen we.')}</div>`, { AB, bg: 'w12-do', pos: 'left center', rechts: true, breed: 720, merkTekst: M.geloof }) });
 
   // ── Eindbeeld
   L.push({ titel: 'Slot', eind: true, tekst: 'Probeer het zelf. Start met een demo.',
