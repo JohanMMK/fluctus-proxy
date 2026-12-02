@@ -78,7 +78,7 @@
 //   managers onbeperkt) · ZONNESTUDIE_EXTRA (5 per klik) · ZONNESTUDIE_MAAND_ADVISEUR / ZONNESTUDIE_LAGEN_ADVISEUR (50) · ZONNESTUDIE_LAGEN_MAAND (dataLayers per maand, standaard 900) · ZONNESTUDIE_INZICHT_MAAND
 //   (buildingInsights per maand, standaard 5.000) · ZONNESTUDIE=0 zet de functie uit · ZONNESTUDIE_AC (DC→AC, 0,85).
 
-const VERSIE = '1.20.2';   // 1.20.0 (02-12): batterij + ec-teaser krijgen piek_kva en cabine_kva (Flex in het Bezoek) · 1.19.0 (02-12): naar-compas krijgt lang (nl|fr|en), mail_bk (e-mail boekhouder) en verstuur (afrekening: de server mailt de boekhouder zelf) · 1.18.0 (01-12): POST /api/solar/studie {cijfers:true} = enkel max. kWp uit buildingInsights, geen beeldlagen (dakscan-knop in Energie-Compas) · 1.17.0 (01-12): ec-teaser + naar-compas krijgen net (LS/MS) en cabine mee
+const VERSIE = '1.21.0';   // 1.21.0 (02-12): afrekening via het Bezoek op vier manieren (route boekhouder|klant|foto|ean) + POST /api/solar/afrekening-bestanden ·   // 1.20.0 (02-12): batterij + ec-teaser krijgen piek_kva en cabine_kva (Flex in het Bezoek) · 1.19.0 (02-12): naar-compas krijgt lang (nl|fr|en), mail_bk (e-mail boekhouder) en verstuur (afrekening: de server mailt de boekhouder zelf) · 1.18.0 (01-12): POST /api/solar/studie {cijfers:true} = enkel max. kWp uit buildingInsights, geen beeldlagen (dakscan-knop in Energie-Compas) · 1.17.0 (01-12): ec-teaser + naar-compas krijgen net (LS/MS) en cabine mee
 // was 1.16.0;   // 1.16.0 (01-12): POST /api/solar/batterij (deps.batterij) + GET /api/solar/cabines (deps.cabines) — Energie-Bezoek batterij en MS-cabines
 const APP_ID = 'gemeenteplan';
 const DAG30 = 30 * 24 * 3600 * 1000;
@@ -441,7 +441,8 @@ module.exports = function mountZonnestudie(app, deps) {
         per_mwh: b.per_mwh && typeof b.per_mwh === 'object' ? { zonder: n(b.per_mwh.zonder, -1e4, 1e4), spot: n(b.per_mwh.spot, -1e4, 1e4), sturing: n(b.per_mwh.sturing, -1e4, 1e4) } : null,
         beeld: String(b.beeld || '').slice(0, 20) || null,
         net: (b.net === 'LS' || b.net === 'MS') ? b.net : null, cabine: b.cabine ? String(b.cabine).slice(0, 40) : null,   // v1.17.0
-        lang: (b.lang === 'fr' || b.lang === 'en') ? b.lang : 'nl', mail_bk: String(b.mail_bk || '').trim().toLowerCase().slice(0, 120), verstuur: b.verstuur === true };   // v1.19.0
+        lang: (b.lang === 'fr' || b.lang === 'en') ? b.lang : 'nl', mail_bk: String(b.mail_bk || '').trim().toLowerCase().slice(0, 120), verstuur: b.verstuur === true,   // v1.19.0
+        route: ['boekhouder', 'klant', 'foto', 'ean'].includes(b.route) ? b.route : 'boekhouder', ean: String(b.ean || '').replace(/\D/g, '').slice(0, 18) };   // v1.21.0
       // v1.5.0: wagenpark + laadresultaten (compact)
       try { if (b.vloot && typeof b.vloot === 'object') { const v = {}; ['personenwagen', 'bestelwagen', 'vrachtwagen'].forEach(k => { const a = Array.isArray(b.vloot[k]) ? b.vloot[k] : []; v[k] = [0, 1, 2, 3].map(i => Math.max(0, Math.min(5000, Math.round(+a[i] || 0)))); }); z.vloot = v; }
         if (b.venster && typeof b.venster === 'object') { z.venster = {}; ['personenwagen', 'bestelwagen', 'vrachtwagen'].forEach(k => { z.venster[k] = b.venster[k] === 'dag' ? 'dag' : 'nacht'; }); }
@@ -491,6 +492,20 @@ module.exports = function mountZonnestudie(app, deps) {
     } catch (e) { console.warn('[zonnestudie] naar-compas:', e.message); res.status(500).json({ ok: false, error: 'fout', melding: e.message }); }
   });
 
+  // v1.21.0 (Johan 02-12): foto's/PDF van de factuur opladen in het Bezoek → deps.afrBestanden (zelfde verwerking als een factuur per mail)
+  const AFRB = new Map();
+  app.post('/api/solar/afrekening-bestanden', async (req, res) => {
+    try {
+      const g0 = await gebruiker(req);
+      if (!g0.u) return res.status(g0.status || 401).json({ ok: false, error: g0.error || 'niet_ingelogd' });
+      if (typeof deps.afrBestanden !== 'function') return res.status(503).json({ ok: false, error: 'niet_beschikbaar' });
+      const uid = String(g0.u.id || ''), nu = Date.now(), h = (AFRB.get(uid) || []).filter(x => nu - x < 600000);
+      if (h.length >= 10) return res.status(429).json({ ok: false, error: 'te_veel', melding: 'Even geduld — probeer over enkele minuten opnieuw.' });
+      h.push(nu); AFRB.set(uid, h);
+      const r = await deps.afrBestanden(g0.u, req.body || {});
+      res.json(Object.assign({ ok: true, versie: VERSIE }, r));
+    } catch (e) { console.warn('[zonnestudie] afrekening-bestanden:', e.message); res.status((e && e.status) || 500).json({ ok: false, error: 'fout', melding: e.message }); }
+  });
   // v1.15.0: ENERGIE-BEZOEK
   const bzRoute = (methode, pad, fn) => app[methode](pad, async (req, res) => {
     try { const g0 = await gebruiker(req); if (!g0.u) return res.status(g0.status || 401).json({ ok: false, error: g0.error || 'niet_ingelogd' });
