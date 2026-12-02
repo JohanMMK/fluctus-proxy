@@ -4,6 +4,8 @@
 //   jaar 1–4, dag/nacht per type → kost zonder sturing, met sturing (spot) en met sturing + PV, % km van PV, % PV naar het net,
 //   minimale aansluiting (loadfactor 30 %, logistiek 70 %). Tarief via de postcode (deps.laadTarief), voertuigen uit de EK-config.
 //   naar-compas neemt ook het wagenpark en de laadresultaten mee.
+// v1.19.0 (Johan 02-12): DRIETALIG + BOEKHOUDER — naar-compas neemt lang (nl|fr|en) mee naar het dossier, mail_bk (e-mail boekhouder)
+//   komt op het dossier (rec.mail_boekhouder) en met {doel:'afrekening', verstuur:true} mailt de server de vraag zelf naar de boekhouder.
 // v1.15.0 (Johan 30-11): ENERGIE-BEZOEK — POST /api/solar/bezoek (projectnummer bij de locatie), POST /api/solar/bezoek/staat
 //   (scan-staat bij het project), GET /api/solar/projecten?q= (lijst voor de app), GET /api/solar/project/:pid (één project openen).
 //   naar-compas {doel:'afrekening', project_id} gebruikt het bezoekproject.
@@ -76,7 +78,7 @@
 //   managers onbeperkt) · ZONNESTUDIE_EXTRA (5 per klik) · ZONNESTUDIE_MAAND_ADVISEUR / ZONNESTUDIE_LAGEN_ADVISEUR (50) · ZONNESTUDIE_LAGEN_MAAND (dataLayers per maand, standaard 900) · ZONNESTUDIE_INZICHT_MAAND
 //   (buildingInsights per maand, standaard 5.000) · ZONNESTUDIE=0 zet de functie uit · ZONNESTUDIE_AC (DC→AC, 0,85).
 
-const VERSIE = '1.18.0';   // 1.18.0 (01-12): POST /api/solar/studie {cijfers:true} = enkel max. kWp uit buildingInsights, geen beeldlagen (dakscan-knop in Energie-Compas) · 1.17.0 (01-12): ec-teaser + naar-compas krijgen net (LS/MS) en cabine mee
+const VERSIE = '1.19.0';   // 1.19.0 (02-12): naar-compas krijgt lang (nl|fr|en), mail_bk (e-mail boekhouder) en verstuur (afrekening: de server mailt de boekhouder zelf) · 1.18.0 (01-12): POST /api/solar/studie {cijfers:true} = enkel max. kWp uit buildingInsights, geen beeldlagen (dakscan-knop in Energie-Compas) · 1.17.0 (01-12): ec-teaser + naar-compas krijgen net (LS/MS) en cabine mee
 // was 1.16.0;   // 1.16.0 (01-12): POST /api/solar/batterij (deps.batterij) + GET /api/solar/cabines (deps.cabines) — Energie-Bezoek batterij en MS-cabines
 const APP_ID = 'gemeenteplan';
 const DAG30 = 30 * 24 * 3600 * 1000;
@@ -438,7 +440,8 @@ module.exports = function mountZonnestudie(app, deps) {
         eur: b.eur && typeof b.eur === 'object' ? { zonder: n(b.eur.zonder, -1e8, 1e8), spot: n(b.eur.spot, -1e8, 1e8), sturing: n(b.eur.sturing, -1e8, 1e8) } : null,
         per_mwh: b.per_mwh && typeof b.per_mwh === 'object' ? { zonder: n(b.per_mwh.zonder, -1e4, 1e4), spot: n(b.per_mwh.spot, -1e4, 1e4), sturing: n(b.per_mwh.sturing, -1e4, 1e4) } : null,
         beeld: String(b.beeld || '').slice(0, 20) || null,
-        net: (b.net === 'LS' || b.net === 'MS') ? b.net : null, cabine: b.cabine ? String(b.cabine).slice(0, 40) : null };   // v1.17.0
+        net: (b.net === 'LS' || b.net === 'MS') ? b.net : null, cabine: b.cabine ? String(b.cabine).slice(0, 40) : null,   // v1.17.0
+        lang: (b.lang === 'fr' || b.lang === 'en') ? b.lang : 'nl', mail_bk: String(b.mail_bk || '').trim().toLowerCase().slice(0, 120), verstuur: b.verstuur === true };   // v1.19.0
       // v1.5.0: wagenpark + laadresultaten (compact)
       try { if (b.vloot && typeof b.vloot === 'object') { const v = {}; ['personenwagen', 'bestelwagen', 'vrachtwagen'].forEach(k => { const a = Array.isArray(b.vloot[k]) ? b.vloot[k] : []; v[k] = [0, 1, 2, 3].map(i => Math.max(0, Math.min(5000, Math.round(+a[i] || 0)))); }); z.vloot = v; }
         if (b.venster && typeof b.venster === 'object') { z.venster = {}; ['personenwagen', 'bestelwagen', 'vrachtwagen'].forEach(k => { z.venster[k] = b.venster[k] === 'dag' ? 'dag' : 'nacht'; }); }
