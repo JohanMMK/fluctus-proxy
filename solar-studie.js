@@ -78,7 +78,7 @@
 //   managers onbeperkt) · ZONNESTUDIE_EXTRA (5 per klik) · ZONNESTUDIE_MAAND_ADVISEUR / ZONNESTUDIE_LAGEN_ADVISEUR (50) · ZONNESTUDIE_LAGEN_MAAND (dataLayers per maand, standaard 900) · ZONNESTUDIE_INZICHT_MAAND
 //   (buildingInsights per maand, standaard 5.000) · ZONNESTUDIE=0 zet de functie uit · ZONNESTUDIE_AC (DC→AC, 0,85).
 
-const VERSIE = '1.20.1';   // 1.20.0 (02-12): batterij + ec-teaser krijgen piek_kva en cabine_kva (Flex in het Bezoek) · 1.19.0 (02-12): naar-compas krijgt lang (nl|fr|en), mail_bk (e-mail boekhouder) en verstuur (afrekening: de server mailt de boekhouder zelf) · 1.18.0 (01-12): POST /api/solar/studie {cijfers:true} = enkel max. kWp uit buildingInsights, geen beeldlagen (dakscan-knop in Energie-Compas) · 1.17.0 (01-12): ec-teaser + naar-compas krijgen net (LS/MS) en cabine mee
+const VERSIE = '1.20.2';   // 1.20.0 (02-12): batterij + ec-teaser krijgen piek_kva en cabine_kva (Flex in het Bezoek) · 1.19.0 (02-12): naar-compas krijgt lang (nl|fr|en), mail_bk (e-mail boekhouder) en verstuur (afrekening: de server mailt de boekhouder zelf) · 1.18.0 (01-12): POST /api/solar/studie {cijfers:true} = enkel max. kWp uit buildingInsights, geen beeldlagen (dakscan-knop in Energie-Compas) · 1.17.0 (01-12): ec-teaser + naar-compas krijgen net (LS/MS) en cabine mee
 // was 1.16.0;   // 1.16.0 (01-12): POST /api/solar/batterij (deps.batterij) + GET /api/solar/cabines (deps.cabines) — Energie-Bezoek batterij en MS-cabines
 const APP_ID = 'gemeenteplan';
 const DAG30 = 30 * 24 * 3600 * 1000;
@@ -560,7 +560,7 @@ module.exports = function mountZonnestudie(app, deps) {
       const b = req.body || {}, vloot = {}, venster = {};
       ['personenwagen', 'bestelwagen', 'vrachtwagen'].forEach(k => { const a = b.vloot && Array.isArray(b.vloot[k]) ? b.vloot[k] : [];
         vloot[k] = [0, 1, 2, 3].map(i => Math.max(0, Math.min(5000, Math.round(+a[i] || 0)))); venster[k] = b.venster && b.venster[k] === 'dag' ? 'dag' : 'nacht'; });
-      const t = { net: b.net === 'LS' ? 'LS' : 'MS', adres: String(b.adres || '').slice(0, 200), kwp_max: Math.max(0, Math.min(100000, +b.kwp_max || 0)), piek_kva: (+b.piek_kva >= 5 && +b.piek_kva <= 10000) ? Math.round(+b.piek_kva) : null, cabine_kva: (+b.cabine_kva >= 5 && +b.cabine_kva <= 20000) ? Math.round(+b.cabine_kva) : null, duur_u: +b.duur_u || null, toeg_marge: +b.toeg_marge || null, vloot, venster };   // 1.20.0 · 1.20.1 testknoppen
+      const t = { net: b.net === 'LS' ? 'LS' : 'MS', adres: String(b.adres || '').slice(0, 200), kwp_max: Math.max(0, Math.min(100000, +b.kwp_max || 0)), piek_kva: (+b.piek_kva >= 5 && +b.piek_kva <= 10000) ? Math.round(+b.piek_kva) : null, cabine_kva: (+b.cabine_kva >= 5 && +b.cabine_kva <= 20000) ? Math.round(+b.cabine_kva) : null, duur_u: +b.duur_u || null, toeg_marge: +b.toeg_marge || null, opslag: +b.opslag || null, vloot, venster };   // 1.20.0 · 1.20.1 testknoppen
       const uid = String(g0.u.id || ''), nu = Date.now(), h = TEASE.get(uid) || [];   // max. 20 per 10 min per gebruiker
       const recent = h.filter(x => nu - x < 600000); if (recent.length >= 20) return res.status(429).json({ ok: false, error: 'te_veel', melding: 'Even geduld — probeer over enkele minuten opnieuw.' });
       recent.push(nu); TEASE.set(uid, recent);
@@ -579,7 +579,7 @@ module.exports = function mountZonnestudie(app, deps) {
       const b = req.body || {}, vloot = {}, venster = {};
       ['personenwagen', 'bestelwagen', 'vrachtwagen'].forEach(k => { const a = b.vloot && Array.isArray(b.vloot[k]) ? b.vloot[k] : [];
         vloot[k] = [0, 1, 2, 3].map(i => Math.max(0, Math.min(5000, Math.round(+a[i] || 0)))); venster[k] = b.venster && b.venster[k] === 'dag' ? 'dag' : 'nacht'; });
-      const t = { net: b.net === 'MS' ? 'MS' : 'LS', adres: String(b.adres || '').slice(0, 200), kwp: Math.max(0, Math.min(100000, +b.kwp || 0)), piek_kva: (+b.piek_kva >= 5 && +b.piek_kva <= 10000) ? Math.round(+b.piek_kva) : null, cabine_kva: (+b.cabine_kva >= 5 && +b.cabine_kva <= 20000) ? Math.round(+b.cabine_kva) : null, duur_u: +b.duur_u || null, toeg_marge: +b.toeg_marge || null, vloot, venster };   // 1.20.0 · 1.20.1 testknoppen
+      const t = { net: b.net === 'MS' ? 'MS' : 'LS', adres: String(b.adres || '').slice(0, 200), kwp: Math.max(0, Math.min(100000, +b.kwp || 0)), piek_kva: (+b.piek_kva >= 5 && +b.piek_kva <= 10000) ? Math.round(+b.piek_kva) : null, cabine_kva: (+b.cabine_kva >= 5 && +b.cabine_kva <= 20000) ? Math.round(+b.cabine_kva) : null, duur_u: +b.duur_u || null, toeg_marge: +b.toeg_marge || null, opslag: +b.opslag || null, vloot, venster };   // 1.20.0 · 1.20.1 testknoppen
       const uid = String(g0.u.id || ''), nu = Date.now(), h = BATT.get(uid) || [];   // max. 20 per 10 min per gebruiker
       const recent = h.filter(x => nu - x < 600000); if (recent.length >= 20) return res.status(429).json({ ok: false, error: 'te_veel', melding: 'Even geduld — probeer over enkele minuten opnieuw.' });
       recent.push(nu); BATT.set(uid, recent);
