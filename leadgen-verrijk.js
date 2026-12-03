@@ -48,7 +48,10 @@
 //   onbeperkt) · LEADGEN_VERRIJK_MAAND (betaalde calls per kalendermaand, iedereen samen, standaard 950 = binnen het
 //   gratis quotum; 0 = geen limiet) · LEADGEN_VERRIJK=0 zet de knop server-side uit.
 
-const VERSIE = '1.4.0';
+const VERSIE = '1.5.0';
+// v1.5.0 (Johan 03-12-2026): TWEE ADRESSEN per lead — «officieel» (rechtspersoon: naam, BTW, maatschappelijke zetel via KBO)
+//   en «installatie» (de site). Tabel leadgen_leads heeft vaste kolommen → deze velden staan in de bucket (leadgen/extra.json,
+//   map lead_id → {naam_officieel, btw, adres_officieel, adres_installatie, ts, door}); rijUit voegt ze toe als «officieel».
 const APP_ID = 'gemeenteplan';
 const CACHE_TTL = 30 * 24 * 3600 * 1000;
 const CACHE_MAX = 5000;
@@ -56,6 +59,20 @@ const CACHE_MAX = 5000;
 module.exports = function mountLeadgenVerrijk(app, deps) {
   const { resolveUser, heeftAppToegang, isManager, sbRest } = deps;
   const doFetch = deps.fetch || ((u, o) => fetch(u, o));
+  // v1.5.0: officiële gegevens + installatie-adres (bucket)
+  const EXTRA_PAD = 'leadgen/extra.json', EXTRA = { map: {}, geladen: false, laden: null, schrijf: Promise.resolve() };
+  async function extraLaden() {
+    if (EXTRA.geladen || !deps.download) return EXTRA.map;
+    if (!EXTRA.laden) EXTRA.laden = (async () => { try { const j = JSON.parse(await deps.download(EXTRA_PAD)); if (j && typeof j === 'object') EXTRA.map = j; } catch (e) {} EXTRA.geladen = true; })();
+    await EXTRA.laden; return EXTRA.map;
+  }
+  function extraBewaren() {
+    if (!deps.upload) return Promise.resolve();
+    EXTRA.schrijf = EXTRA.schrijf.then(() => deps.upload(Buffer.from(JSON.stringify(EXTRA.map), 'utf8').toString('base64'), 'application/json', EXTRA_PAD))
+      .catch(e => console.warn('[leadgen-verrijk] extra bewaren:', e.message));
+    return EXTRA.schrijf;
+  }
+  const EXTRA_VELDEN = { naam_officieel: 160, btw: 30, adres_officieel: 200, adres_installatie: 200 };
 
   const CACHE = new Map();             // sleutel → { t, val }
   const TEL = { geb: 0, solar: 0, maand: null, maandKey: '', dag: {}, dagKey: '', geladen: false, laden: null };
@@ -431,6 +448,9 @@ module.exports = function mountLeadgenVerrijk(app, deps) {
     const o = Object.assign({}, rij);
     o.google = (geldig && metGoogle !== false) ? rij.google : null;
     o.google_verlopen = !geldig;
+    const x = EXTRA.map[String(rij.id)];
+    o.officieel = x ? { naam: x.naam_officieel || null, btw: x.btw || null, adres: x.adres_officieel || null } : null;
+    o.adres_installatie = (x && x.adres_installatie) || null;
     return o;
   }
   async function vraagGebruiker(req, res) {
@@ -474,6 +494,7 @@ module.exports = function mountLeadgenVerrijk(app, deps) {
   app.get('/api/leadgen/leads', async (req, res) => {
     try {
       const u = await vraagGebruiker(req, res); if (!u) return;
+      await extraLaden();
       const leads = await leadsOphalen(u, req.query || {});
       const adviseurs = isManager(u) ? Object.values(leads.reduce((m, r) => {
         if (r.eerst_door) m[r.eerst_door] = { id: r.eerst_door, naam: r.eerst_door_naam };
@@ -490,6 +511,7 @@ module.exports = function mountLeadgenVerrijk(app, deps) {
       const rij = (await sbRest(`${TABEL}?id=eq.${id}&select=*&limit=1`) || [])[0];
       if (!rij) return res.status(404).json({ ok: false, error: 'niet_gevonden' });
       if (!magZien(u, rij)) return res.status(403).json({ ok: false, error: 'geen_toegang' });
+      await extraLaden();
       const b = req.body || {}, upd = {};
       const txt = (v, n) => (v == null ? null : String(v).trim().slice(0, n) || null);
       if ('belstatus' in b) { if (!BELSTATUS.includes(b.belstatus)) return res.status(400).json({ ok: false, error: 'belstatus' }); upd.belstatus = b.belstatus; }
@@ -515,6 +537,17 @@ module.exports = function mountLeadgenVerrijk(app, deps) {
         if (kv != null && rij.kwp_bron !== 'adviseur') { upd.kwp_eigen = kv; upd.kwp_bron = 'adviseur'; }
       }
       const logTekst = txt(b.log_tekst, 2000);
+      // v1.5.0: officiële gegevens + installatie-adres (bucket, niet in de tabel)
+      const exOud = EXTRA.map[String(id)] || {}, exNw = Object.assign({}, exOud), exGew = [];
+      Object.keys(EXTRA_VELDEN).forEach(kk => { if (!(kk in b)) return;
+        let v = txt(b[kk], EXTRA_VELDEN[kk]); if (kk === 'btw' && v) { v = v.replace(/\D/g, ''); if (v.length === 9) v = '0' + v; if (v.length !== 10) v = null; }
+        if ((exOud[kk] || null) !== (v || null)) { exNw[kk] = v; exGew.push(kk); } });
+      if (exGew.length) {
+        Object.assign(exNw, { ts: nuIso(), door: naamVan(u) }); EXTRA.map[String(id)] = exNw; await extraBewaren();
+        const lbl = { naam_officieel: 'officiële naam', btw: 'BTW', adres_officieel: 'officieel adres', adres_installatie: 'installatie-adres' };
+        await sbRest(LOGTABEL, { method: 'POST', headers: { Prefer: 'return=minimal' }, body: [{ lead_id: id, door: u.id, door_naam: naamVan(u), soort: 'notitie',
+          tekst: 'Gegevens bijgewerkt: ' + exGew.map(kk => `${lbl[kk]} = ${exNw[kk] || '—'}`).join(' · ') }] }).catch(e => console.warn('[leadgen-verrijk] logboek:', e.message));
+      }
       if (!Object.keys(upd).length && !logTekst) return res.json({ ok: true, lead: rijUit(rij) });
       // Logboek: automatische regels bij status/actie + vrije notitie
       const regels = [];
