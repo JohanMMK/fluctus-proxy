@@ -373,6 +373,25 @@ async function conversatieBerichten(convId) {
   let _ax = null; try { _ax = await archiefMapId(false); } catch (e) {}
   return (j.value || []).filter(m => !_ax || m.parentFolderId !== _ax).map(m => ({ id: m.id, subject: m.subject || '', from: (m.from && m.from.emailAddress && m.from.emailAddress.address) || '', ontvangen: m.receivedDateTime || '', bijlage: !!m.hasAttachments, conv: m.conversationId || '' }));
 }
+// 15.521.0 (Johan 03-12): ALLE bijlagen van een mail (projectmail → gesprek): niet-inline fileAttachments ≤ 20 MB, max 10, met inhoud (base64).
+async function alleBijlagen(msgId) {
+  const mb = encodeURIComponent(_env('GRAPH_MAILBOX'));
+  const r = await _g(`/users/${mb}/messages/${encodeURIComponent(msgId)}/attachments?$select=id,name,size,isInline,contentType`);
+  if (!r.ok) throw new Error('Graph attachments: HTTP ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 200));
+  const j = await r.json();
+  const kand = (j.value || []).filter(a => (!a['@odata.type'] || String(a['@odata.type']).indexOf('fileAttachment') >= 0) && !a.isInline && !(+a.size > 20 * 1024 * 1024)).slice(0, 10);
+  const uit = [];
+  for (const a of kand) {
+    let b64 = a.contentBytes || null;
+    if (!b64 && a.id) {
+      try { const rv = await _g(`/users/${mb}/messages/${encodeURIComponent(msgId)}/attachments/${encodeURIComponent(a.id)}/$value`, { headers: { 'Content-Type': 'application/octet-stream' } });
+        if (rv.ok) b64 = Buffer.from(await rv.arrayBuffer()).toString('base64'); else console.warn('[graph] bijlage $value HTTP ' + rv.status + ' voor ' + a.name); }
+      catch (e) { console.warn('[graph] bijlage $value faalde voor ' + a.name + ': ' + e.message); }
+    }
+    if (b64) uit.push({ base64: b64, fileName: a.name || 'bijlage', contentType: String(a.contentType || 'application/octet-stream').toLowerCase(), size: +a.size || null });
+  }
+  return uit;
+}
 async function bijlagenInfo(msgId) {
   const mb = encodeURIComponent(_env('GRAPH_MAILBOX'));
   const r = await _g(`/users/${mb}/messages/${encodeURIComponent(msgId)}/attachments?$select=id,name,contentType,size,isInline`);
@@ -443,4 +462,4 @@ async function archiveerVerzonden(o) {
   }
   return res;
 }
-module.exports = { zoekBerichten, conversatieBerichten, bijlagenInfo, graphEnabled, getToken, fetchUnread, fetchRecent, getPdfAttachments, getProfielAttachments, getBody, markRead, moveToFolder, ensureFolder, moveToVerwerkt, sendMail, createDraft, createReplyDraft, fluctusGraphEnabled, archiveerVerzonden, archiefMapId };
+module.exports = { alleBijlagen, zoekBerichten, conversatieBerichten, bijlagenInfo, graphEnabled, getToken, fetchUnread, fetchRecent, getPdfAttachments, getProfielAttachments, getBody, markRead, moveToFolder, ensureFolder, moveToVerwerkt, sendMail, createDraft, createReplyDraft, fluctusGraphEnabled, archiveerVerzonden, archiefMapId };
