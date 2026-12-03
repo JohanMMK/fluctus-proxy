@@ -76,8 +76,8 @@ function scherm(AB, pad, crop, url, mk, o = {}) {
     <div style="position:relative;width:${W}px;height:${H}px;overflow:hidden"><img src="${AB}/ec-img/${pad}.jpg" style="position:absolute;left:${-Math.round(cx * s)}px;top:${-Math.round(cy * s)}px;width:${Math.round(bw * s)}px;height:${Math.round(bh * s)}px;max-width:none"></div>${m}</div>`;
 }
 
-function beelden({ AB, qr, link }) {
-  const LINK = link || 'https://www.energie-compas.eu/bezoek', LINK_T = LINK.replace(/^https?:\/\/(www\.)?/, '');
+function beelden({ AB, qr, link, lang }) {   // v1.14.0: lang = nl | fr | en (vertaallaag uitleg-i18n.js + woordenboek uitleg-ec-tr.js)
+  const LINK = link || 'https://www.energie-compas.eu/bezoek', LINK_T = LINK.replace(/^https?:\/\/(www\.)?/, '').replace(/\?.*$/, '');   // v1.14.0: ?lang= enkel in de QR
   // v1.12.0: wat er in de Lead Generator klaarstaat (01-12-2026). Parkings = som «Laadpleinen» over alle gemeenten in de Lead Generator;
   // cabines = data/cabines.json (Fluvius, restcapaciteit); doelgroeplagen = scholen 7.897 + zorg 2.133 + sportclubs 1.632 + opdrachtencentrale 1.581.
   let _cab = 21168; try { _cab = require('./data/cabines.json').length || _cab; } catch (e) {}
@@ -121,8 +121,8 @@ function beelden({ AB, qr, link }) {
         <div class="kaart" style="flex:1;border-color:rgba(5,176,80,.55)"><div style="font-size:12px;color:#9fb0c8;font-weight:700;letter-spacing:1.5px">DRIE INVALSHOEKEN</div><div style="display:flex;flex-direction:column;gap:11px;margin-top:12px">${cel('Eigen productie · zon', 'zon')}${cel('E-mobility · laden', 'wagen')}${cel('Flex · batterij', 'sturing')}</div></div></div>`, { AB, breed: BW, css: '.pn{padding:40px 64px}', merkTekst: M.what }) });
 
   // ── HOW: de flow in grote lijnen
-  const fs = [['kompas', 'Lead Generator', 'vinden en bellen'], ['gsm', 'Energie-Bezoek', 'de kansen ter plaatse'], ['bord', 'Afrekening', 'via de boekhouder'], ['sturing', 'Energie-Compas', 'profiel en ontwerp'], ['check', 'Offerte', 'per combinatie'], ['bouw', 'Realisatie', 'onder toezicht']];
-  L.push({ titel: 'How: de flow', tekst: 'Hoe? In grote lijnen zes stappen. De Lead Generator vindt de bedrijven. Het Energie-Bezoek toont ter plaatse de kansen. De afrekening komt via de boekhouder. Energie-Compas maakt het profiel en het ontwerp. Voor elke combinatie volgt meteen een uitvoerbare offerte, en onder ons toezicht realiseren geselecteerde installateurs het project.',
+  const fs = [['kompas', 'Lead Generator', 'vinden en bellen'], ['gsm', 'Energie-Bezoek', 'de kansen ter plaatse'], ['bord', 'Afrekening', 'boekhouder, foto of klant'], ['sturing', 'Energie-Compas', 'profiel en ontwerp'], ['check', 'Offerte', 'per combinatie'], ['bouw', 'Realisatie', 'onder toezicht']];
+  L.push({ titel: 'How: de flow', tekst: 'Hoe? In grote lijnen zes stappen. De Lead Generator vindt de bedrijven. Het Energie-Bezoek toont ter plaatse de kansen. De afrekening komt via de boekhouder, een foto of de klant zelf. Energie-Compas maakt het profiel en het ontwerp. Voor elke combinatie volgt meteen een uitvoerbare offerte, en onder ons toezicht realiseren geselecteerde installateurs het project.',
     html: basis(`${ey('How · de flow')}<h1 style="font-size:32px">Zes stappen,<br>van <em>lead tot realisatie</em></h1>
       <div style="display:flex;align-items:stretch;gap:6px;margin-top:26px">${fs.map((f, i) => `<div class="kaart" style="flex:1;padding:12px 8px;text-align:center"><div style="width:40px;height:40px;margin:0 auto;border-radius:11px;background:rgba(5,176,80,.16);display:flex;align-items:center;justify-content:center">${EB.ic(f[0], 22, GROEN, 2)}</div><div style="font-size:11px;color:#9fb0c8;font-weight:700;letter-spacing:1px;margin-top:8px">STAP ${i + 1}</div><div style="font-size:14px;font-weight:700;margin-top:2px">${f[1]}</div><div style="font-size:12px;color:#b9c4d6;margin-top:3px">${f[2]}</div></div>${i < fs.length - 1 ? `<div style="align-self:center">${EB.ic('pijl', 16, GROEN, 2.4)}</div>` : ''}`).join('')}</div>`, { AB, breed: BW, css: '.pn{padding:40px 50px}', merkTekst: M.how }) });
 
@@ -145,8 +145,12 @@ function beelden({ AB, qr, link }) {
     `${ey('Stap 2 · Flex')}<h1 style="font-size:32px">De cabine<br>van de <em>klant</em></h1>${regels('MS-cabines in de buurt', 'Restcapaciteit afname en injectie', 'Aantikken = middenspanning')}`, 'raw-07-cabine', [0.0, 0.145, 0.57, 0.17]);
   metGsm('Stap 2: conclusie', 'De conclusie past op één scherm: de prijs per megawattuur, de kost per kilometer, het rendement, de terugverdientijd, en wat een batterij doet aan de piek en aan de kilometers op eigen zon.',
     `${ey('Stap 2 · Conclusie')}<h1 style="font-size:32px">Eén scherm,<br><em>vijf cijfers</em></h1>${regels('€ 213 → € 127 per MWh', 'Rendement 26,5 % · 4,9 jaar', ['Batterij: − 75 kVA piek', 'sturing'], ['+ 92.100 km/jaar op eigen zon', 'zon'])}`, 'raw-09-conclusie-batt', [0.015, 0.095, 0.97, 0.47]);
-  L.push({ titel: 'Stap 3: de afrekening', tekst: 'Stap drie. Iedereen wordt afgerekend op de afrekening. Met één knop gaat er een mail naar de boekhouder, en de facturen komen vanzelf in het dossier. De adviseur volgt elke stap via mail en WhatsApp op zijn smartphone.',
-    html: basis(`${ey('Stap 3 · Afrekening')}<h1 style="font-size:32px">Iedereen wordt afgerekend<br>op de <em>afrekening</em></h1>${regels('Eén knop in de conclusie', 'Mail naar de boekhouder', 'Facturen vanzelf in het dossier', 'Adviseur op de hoogte via mail en WhatsApp')}`, { AB, breed: 600, los: gsmMail({ right: 140 }), merkTekst: M.how }) });
+  // v1.14.0 (Johan 03-12): de afrekening op drie manieren — boekhouder, foto van de factuur op tafel, of de klant mailt factuur/profiel naar het project
+  const weg = (n, k, kop, t) => `<div class="kaart" style="padding:11px 14px;display:flex;gap:12px;align-items:center"><span style="flex:none;width:30px;height:30px;border-radius:50%;background:${GROEN};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px">${n}</span><span style="flex:none">${ic(k, 22, GROEN, 2)}</span><div><div style="font-size:15.5px;font-weight:700">${kop}</div><div style="font-size:12.5px;color:#cdd6e3;margin-top:2px;line-height:1.4">${t}</div></div></div>`;
+  L.push({ titel: 'Stap 3: de afrekening', tekst: 'Stap drie. Iedereen wordt afgerekend op de afrekening, en die krijg je op drie manieren. Met één knop gaat er een mail naar de boekhouder. Ligt de factuur op tafel, dan fotografeer je ze meteen, alle pagina\'s samen. Of de klant krijgt een mail, en antwoordt met zijn factuur of zijn verbruiksprofiel, met het projectnummer in het onderwerp. Alles komt vanzelf in het dossier, en de klant krijgt de bevestiging dat zijn project op het platform staat, in MijnEC.',
+    html: basis(`${ey('Stap 3 · Afrekening')}<h1 style="font-size:30px">Iedereen wordt afgerekend<br>op de <em>afrekening</em></h1>
+      <div style="display:flex;flex-direction:column;gap:9px;margin-top:18px">${weg(1, 'mail', 'Mail naar de boekhouder', 'Eén knop, de klant in cc')}${weg(2, 'foto', 'Foto van de factuur op tafel', 'Alle pagina\'s samen, uit de fotobibliotheek')}${weg(3, 'doc', 'De klant mailt naar het project', 'Factuur of verbruiksprofiel, projectnummer in het onderwerp')}</div>
+      <div style="font-size:13.5px;color:#b9c4d6;margin-top:14px;line-height:1.45">Alles vanzelf in het dossier · de klant ziet zijn project in MijnEC</div>`, { AB, breed: 600, los: gsmMail({ right: 140 }), merkTekst: M.how }) });
   metScherm('Stap 4: de factuur in Energie-Compas', 'Stap vier, Energie-Compas. De factuur wordt gelezen: het verbruik, het toegangsvermogen, de spanning. Met het mandaat volgt het echte kwartierprofiel.',
     `${ey('Stap 4 · Energie-Compas')}<h1 style="font-size:30px">De factuur,<br><em>gelezen</em></h1>${regels('Jaarverbruik en toegangsvermogen', 'Laagspanning of middenspanning', 'Met het mandaat: het kwartierprofiel')}`,
     'uitleg-eb/ec-01-factuur', [170, 95, 940, 672], U_EK, [0.02, 0.62, 0.96, 0.25]);
@@ -218,6 +222,11 @@ function beelden({ AB, qr, link }) {
         <div style="font-size:17px;color:#cdd6e3;margin-top:18px;line-height:1.5">Scan met uw iPhone of smartphone<br><span class="n" style="font-size:26px;font-weight:700;color:#fff">${LINK_T}</span></div><div style="font-size:13px;color:#9fb0c8;margin-top:16px;line-height:1.5">Offertes · sturing · intelligent ontkoppelbord · afspraken met leveranciers</div></div>
       <div style="text-align:center"><div style="background:#fff;border-radius:16px;padding:14px;width:236px;height:236px"><img src="${qr}" style="width:208px;height:208px;display:block"></div><div style="font-size:13px;color:#b9c4d6;margin-top:10px">Scan · Energie-Bezoek</div></div></div>
       <div style="position:absolute;left:54px;bottom:22px;font-size:11px;color:#8193ad;letter-spacing:.5px">Stem gegenereerd met AI · Fluctus.net CVSO</div>`, { AB, breed: BW, merk: false, css: '.pn{padding:40px 90px 50px 90px}' }) });
+  if (lang === 'fr' || lang === 'en') {
+    const r = require('./uitleg-i18n.js').vertaalScenes(L, lang, require('./uitleg-ec-tr.js').W[lang]);
+    if (r.ontbrekend.length) console.warn(`[uitleg-ec] ${lang}: ${r.ontbrekend.length} tekst(en) zonder vertaling:`, r.ontbrekend.slice(0, 10).join(' | '));
+    beelden.ontbrekend = r.ontbrekend; return r.L;
+  }
   return L;
 }
 module.exports = { beelden, BW, BH };
