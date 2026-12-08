@@ -20,7 +20,9 @@
 //   zodat een nieuwe import enkel nieuwe adressen opzoekt. Niet gevonden = 0 (niet op de kaart, wel geteld in de status).
 //   LEADGEN_PV=0 zet de module uit.
 
-const VERSIE = '1.1.0';
+const VERSIE = '1.2.0';
+// v1.2.0 (Johan 08-12-2026): geocoderen met terugval op het kale huisnummer (zonder «/B», «bus 3», «.1», «A») — 1/3 werd
+//   anders niet gevonden; eerder als «niet gevonden» (0) bewaarde adressen worden één keer opnieuw geprobeerd.
 // v1.1.0 (Johan 08-12-2026): geen installaties < 10 kWp (LEADGEN_PV_MIN_KWP) en geen adressen met meer dan 5 installaties
 //   (LEADGEN_PV_MAX_SYS; telt alle installaties op het adres) → investeerders/beheerders van daken van derden vallen weg.
 const APP_ID = 'gemeenteplan';
@@ -57,20 +59,35 @@ module.exports = function mountLeadgenPv(app, deps) {
   }
 
   // ── geocoderen ──
-  async function geocodeEen(a) {
-    const q = `${a.a}, ${a.pc} ${a.g || ''}`.trim();
+  async function zoek(q) {
     const r = await doFetch(`${GEO_URL}?q=${encodeURIComponent(q)}&c=1`, { headers: { Accept: 'application/json' } });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json();
     const loc = j && Array.isArray(j.LocationResult) && j.LocationResult[0] && j.LocationResult[0].Location;
     const lat = loc && +loc.Lat_WGS84, lng = loc && +loc.Lon_WGS84;
-    if (!isFinite(lat) || !isFinite(lng) || !lat || !lng) return 0;
+    if (!isFinite(lat) || !isFinite(lng) || !lat || !lng) return null;
     return [Math.round(lat * 1e6) / 1e6, Math.round(lng * 1e6) / 1e6];
+  }
+  // v1.2.0: «53/B», «3 bus 3», «14.1», «12A», «7 box 2» vindt de API niet → terugval op het kale huisnummer.
+  function kaal(straat) {
+    return String(straat || '')
+      .replace(/\s+(bus|box|bte|boite|boîte)\s*[\w.-]+\s*$/i, '')
+      .replace(/^(.*?\d+)\s*[\/.\-]\s*[\w]+\s*$/, '$1')
+      .replace(/^(.*?\d+)\s*[a-z]{1,2}\s*$/i, '$1')
+      .replace(/\s+/g, ' ').trim();
+  }
+  async function geocodeEen(a) {
+    const pcg = `${a.pc} ${a.g || ''}`.trim();
+    let g = await zoek(`${a.a}, ${pcg}`);
+    if (g) return g;
+    const k = kaal(a.a);
+    if (k && k !== a.a) { g = await zoek(`${k}, ${pcg}`); if (g) return g; }
+    return null;   // definitief niet gevonden (0 = oud «niet gevonden» van v1.0/1.1 → wordt één keer opnieuw geprobeerd)
   }
   function startGeocode() {
     if (S.job || !S.data || uit()) return;
     S.job = (async () => {
-      const todo = S.data.adressen.filter(a => !(sleutel(a) in S.geo));
+      const todo = S.data.adressen.filter(a => { const v = S.geo[sleutel(a)]; return v === undefined || v === 0; });
       if (!todo.length) return;
       console.log(`[leadgen-pv] geocoderen: ${todo.length} adressen`);
       const wacht = 1000 / perSec();
