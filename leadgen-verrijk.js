@@ -48,7 +48,9 @@
 //   onbeperkt) · LEADGEN_VERRIJK_MAAND (betaalde calls per kalendermaand, iedereen samen, standaard 950 = binnen het
 //   gratis quotum; 0 = geen limiet) · LEADGEN_VERRIJK=0 zet de knop server-side uit.
 
-const VERSIE = '1.5.0';
+const VERSIE = '1.6.0';
+// v1.6.0 (Johan 08-12-2026): BEDRIJVEN IN DE BUURT van een plek (prospect-fiche) — /api/leadgen/gebruikers met {max: tot 20, straal: tot 300 m};
+//   aparte cache-sleutel per max (12 of 20 resultaten = 1 Nearby-call).
 // v1.5.0 (Johan 03-12-2026): TWEE ADRESSEN per lead — «officieel» (rechtspersoon: naam, BTW, maatschappelijke zetel via KBO)
 //   en «installatie» (de site). Tabel leadgen_leads heeft vaste kolommen → deze velden staan in de bucket (leadgen/extra.json,
 //   map lead_id → {naam_officieel, btw, adres_officieel, adres_installatie, ts, door}); rijUit voegt ze toe als «officieel».
@@ -647,12 +649,13 @@ module.exports = function mountLeadgenVerrijk(app, deps) {
 
   // ════════════════════════════════════ v1.4.0 WIE GEBRUIKT DE PARKING ════════════════════════════════════
   const GEB_UIT_TYPES = /^(parking|route|street_address|premise|locality|political|plus_code|postal_code|intersection)$/;
-  async function nearbyNew(k, lat, lng, straal) {
+  async function nearbyNew(k, lat, lng, straal, max) {
+    max = Math.max(1, Math.min(20, Math.round(+max || 12)));
     const r = await doFetch('https://places.googleapis.com/v1/places:searchNearby', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': k,
         'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.location,places.types,places.primaryType,places.primaryTypeDisplayName,places.nationalPhoneNumber,places.websiteUri,places.googleMapsUri,places.userRatingCount,places.rating,places.businessStatus' },
-      body: JSON.stringify({ languageCode: 'nl', regionCode: 'BE', maxResultCount: 12, rankPreference: 'DISTANCE', excludedPrimaryTypes: ['parking'],
+      body: JSON.stringify({ languageCode: 'nl', regionCode: 'BE', maxResultCount: max, rankPreference: 'DISTANCE', excludedPrimaryTypes: ['parking'],
         locationRestriction: { circle: { center: { latitude: lat, longitude: lng }, radius: straal } } }),
     });
     if (!r.ok) throw new Error(`searchNearby HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
@@ -664,7 +667,7 @@ module.exports = function mountLeadgenVerrijk(app, deps) {
                  adres: p.formattedAddress || null, telefoon: p.nationalPhoneNumber || null, website: p.websiteUri || null, maps: p.googleMapsUri || null,
                  reviews: p.userRatingCount != null ? +p.userRatingCount : null, score: p.rating != null ? +p.rating : null,
                  afstand_m: la != null ? afstand(lat, lng, la, lo) : null, lat: la, lng: lo, status: p.businessStatus || null };
-      }).sort((a, b) => (a.afstand_m || 0) - (b.afstand_m || 0)).slice(0, 10);
+      }).sort((a, b) => (a.afstand_m || 0) - (b.afstand_m || 0)).slice(0, max > 12 ? max : 10);
   }
   // Kern (ook voor het destination-rapport): limieten + cache + log. Geeft { ok, lijst, cache, opgehaald } of { ok:false, error, melding }.
   async function gebruikersOphalen(u, lat, lng, opt) {
@@ -672,17 +675,17 @@ module.exports = function mountLeadgenVerrijk(app, deps) {
     if (uit()) return { ok: false, error: 'uitgeschakeld', melding: 'Verrijken staat tijdelijk uit.' };
     const k = key(); if (!k) return { ok: false, error: 'geen_key', melding: 'Google Places-sleutel ontbreekt op de server.' };
     if (!isFinite(lat) || !isFinite(lng) || lat < 49.4 || lat > 51.6 || lng < 2.4 || lng > 6.5) return { ok: false, error: 'coordinaten_buiten_belgie' };
-    const straal = Math.max(40, Math.min(250, Math.round(+opt.straal || 120)));
+    const straal = Math.max(40, Math.min(300, Math.round(+opt.straal || 120))), max = Math.max(1, Math.min(20, Math.round(+opt.max || 12)));
     await tellersLaden();
     const mgr = isManager(u);
-    const ck = `geb|${lat.toFixed(4)},${lng.toFixed(4)}|${straal}`;
+    const ck = `geb|${lat.toFixed(4)},${lng.toFixed(4)}|${straal}` + (max !== 12 ? '|' + max : '');
     let hit = cacheGet(ck), cache = !!hit;
     if (!hit) {
       if (!mgr && dagMax() && (TEL.dag[u.id] || 0) >= dagMax()) return { ok: false, error: 'daglimiet', melding: `Daglimiet bereikt (${dagMax()} verrijkingen per dag).` };
       if (gebMax() && TEL.geb >= gebMax()) return { ok: false, error: 'maandlimiet', melding: `Maandlimiet van ${gebMax()} opzoekingen bereikt. Vraag een beheerder om LEADGEN_GEBRUIKERS_MAAND te verhogen.` };
       TEL.dag[u.id] = (TEL.dag[u.id] || 0) + 1;
       let lijst;
-      try { lijst = await nearbyNew(k, lat, lng, straal); }
+      try { lijst = await nearbyNew(k, lat, lng, straal, max); }
       catch (e) { TEL.dag[u.id]--; console.warn('[leadgen-verrijk] gebruikers:', e.message); return { ok: false, error: 'places_fout', melding: 'Google gaf een fout. Probeer later opnieuw.' }; }
       TEL.geb++;
       hit = { lijst, t: Date.now(), straal }; cacheSet(ck, hit);
@@ -699,7 +702,7 @@ module.exports = function mountLeadgenVerrijk(app, deps) {
       if (!u) return res.status(401).json({ ok: false, error: 'niet_ingelogd' });
       if (!(await heeftAppToegang(u, APP_ID))) return res.status(403).json({ ok: false, error: 'geen_toegang' });
       const b = req.body || {};
-      const r = await gebruikersOphalen(u, +b.lat, +b.lng, { straal: b.straal, bron: 'kaart', site: b.site ? String(b.site).slice(0, 200) : null,
+      const r = await gebruikersOphalen(u, +b.lat, +b.lng, { straal: b.straal, max: b.max, bron: b.bron === 'prospect' ? 'prospect' : 'kaart', site: b.site ? String(b.site).slice(0, 200) : null,
         site_id: b.site_id ? String(b.site_id).slice(0, 80) : null, slug: b.slug ? String(b.slug).slice(0, 80) : null, gemeente: b.gemeente ? String(b.gemeente).slice(0, 80) : null });
       res.status(r.ok ? 200 : (r.error === 'daglimiet' || r.error === 'maandlimiet' ? 429 : r.error === 'coordinaten_buiten_belgie' ? 400 : 502)).json(Object.assign({ versie: VERSIE }, r));
     } catch (e) { console.warn('[leadgen-verrijk] gebruikers:', e.message); res.status(502).json({ ok: false, error: 'places_fout' }); }
