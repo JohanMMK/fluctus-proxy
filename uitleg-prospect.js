@@ -123,7 +123,7 @@ function beelden({ AB, qr, link }) {
     '07-prospect', [0.013, 0.37, 0.351, 0.2]);
 
   // 9 · Telefoon en bellen
-  sc('Telefoon en bellen', 'Alle telefoonnummers staan erbij, met hun bron: Google of de website. Vind je niets, dan zoekt de knop Zoek telefoon op het web verder, met de KBO-naam en het adres. Klik op het nummer, en je belt.',
+  sc('Telefoon en bellen', 'Alle telefoonnummers staan erbij, met hun bron: Google of de website. Vind je niets, dan zoekt de knop Zoek telefoon op het web verder, met de KBO-naam en het adres, en met één klik op het nummer bel je meteen.',
     '<span class="stap">4</span>Bellen', 'Alle nummers,<br><em>met hun bron</em>',
     regels(regel('tel', 'Google en website'), regel('check', 'Niets? Zoek op het web'), regel('pijl', 'Klik op het nummer = bellen')),
     '07-prospect', [0.013, 0.625, 0.351, 0.135]);
@@ -160,7 +160,7 @@ function beelden({ AB, qr, link }) {
       <div style="margin-top:18px;font-size:19px;color:#dfe6f0">In één fiche, in de Lead Generator.</div></div>`, { AB, bg: 'kmo-transitie-3', pos: 'right center', breed: 600 }) });
 
   // 15 · Eindbeeld
-  L.push({ titel: 'Slot', eind: true, tekst: 'Open de Lead Generator, en probeer het zelf.',
+  L.push({ titel: 'Slot', eind: true, tekst: 'Open de Lead Generator in Energie-Compas, en probeer het zelf.',
     html: basis(`<div style="display:flex;height:100%;align-items:center;justify-content:space-between;gap:40px">
       <div><div style="margin-bottom:20px">${ecLogo(AB, 30)}</div>
         <div class="ey">Probeer het zelf</div><div style="font-size:54px;font-weight:800;line-height:1.05">Open de<br><span style="color:${GROEN}">Lead Generator</span></div>
