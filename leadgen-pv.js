@@ -20,7 +20,9 @@
 //   zodat een nieuwe import enkel nieuwe adressen opzoekt. Niet gevonden = 0 (niet op de kaart, wel geteld in de status).
 //   LEADGEN_PV=0 zet de module uit.
 
-const VERSIE = '1.2.0';
+const VERSIE = '1.2.1';
+// v1.2.1: derde terugval = enkel de straat + postcode (punt op de straat, veld «benaderend»); eerder niet gevonden adressen
+//   (null) worden één keer opnieuw geprobeerd (marker pv_geo «_v» < 2).
 // v1.2.0 (Johan 08-12-2026): geocoderen met terugval op het kale huisnummer (zonder «/B», «bus 3», «.1», «A») — 1/3 werd
 //   anders niet gevonden; eerder als «niet gevonden» (0) bewaarde adressen worden één keer opnieuw geprobeerd.
 // v1.1.0 (Johan 08-12-2026): geen installaties < 10 kWp (LEADGEN_PV_MIN_KWP) en geen adressen met meer dan 5 installaties
@@ -82,12 +84,17 @@ module.exports = function mountLeadgenPv(app, deps) {
     if (g) return g;
     const k = kaal(a.a);
     if (k && k !== a.a) { g = await zoek(`${k}, ${pcg}`); if (g) return g; }
+    // v1.2.1: laatste terugval = de straat zelf (zonder huisnummer) → punt op de straat, gemarkeerd als benaderend ([lat, lng, 1])
+    const straat = String(k || a.a).replace(/\s+\d.*$/, '').trim();
+    if (straat && straat !== a.a) { g = await zoek(`${straat}, ${pcg}`); if (g) return [g[0], g[1], 1]; }
     return null;   // definitief niet gevonden (0 = oud «niet gevonden» van v1.0/1.1 → wordt één keer opnieuw geprobeerd)
   }
   function startGeocode() {
     if (S.job || !S.data || uit()) return;
     S.job = (async () => {
-      const todo = S.data.adressen.filter(a => { const v = S.geo[sleutel(a)]; return v === undefined || v === 0; });
+      const herprobeer = (S.geo._v || 0) < 2;   // v1.2.1: null van 1.2.0 nog eens met de straat-terugval
+      S.geo._v = 2;
+      const todo = S.data.adressen.filter(a => { const v = S.geo[sleutel(a)]; return v === undefined || v === 0 || (herprobeer && v === null); });
       if (!todo.length) return;
       console.log(`[leadgen-pv] geocoderen: ${todo.length} adressen`);
       const wacht = 1000 / perSec();
@@ -143,7 +150,7 @@ module.exports = function mountLeadgenPv(app, deps) {
         const bs = (a.b || []).map(b => Object.assign({}, b, { i: (b.i || []).filter(i => (+i[0] || 0) >= MIN_KWP) })).filter(b => b.i.length);
         if (!bs.length) continue;
         for (const b of bs) for (const i of b.i) { n++; kwp += (+i[0] || 0); }
-        uitv.push(Object.assign({}, a, { b: bs, lat: g[0], lng: g[1], kwp: Math.round(kwp * 10) / 10, n }));
+        uitv.push(Object.assign({}, a, { b: bs, lat: g[0], lng: g[1], kwp: Math.round(kwp * 10) / 10, n }, g[2] ? { benaderend: 1 } : {}));
       }
       if (deps.log) { try { deps.log(u, 'leadgen_pv_laag', { bbox: bb, adressen: uitv.length }); } catch (e) {} }
       res.json({ ok: true, adressen: uitv, filter: { min_kwp: MIN_KWP, max_systemen: MAX_SYS, weg_te_veel_systemen: wegVeel }, bron: S.data.bron || null, gemaakt: S.data.gemaakt || null, geocode: voortgang() });
