@@ -9,6 +9,9 @@
  *   enkel als eanBlokken leeg was) met _rol_bron 'eanNrs'; (3) deterministische PDF-tekstscan (zlib-inflate van de
  *   content-streams, GS1-controlecijfer) vult ontbrekende EAN's aan (_rol_bron 'pdf_scan'); (4) dedup op 18 cijfers;
  *   (5) aansluitingen-telling eanAansluitingen {afname, injectie, gas, zeker_afname, zeker_injectie} voor de splits-check.
+ * Versie: 1.6.2 (2026-12-09) — MODEL-TERUGVAL (Johan): claude-sonnet-4-5 is op 30-11-2026 uitgefaseerd (HTTP 404). Standaard nu
+ *   claude-sonnet-5-5; geeft de API 404 «model … not found», dan kiest run() via /v1/models een model dat de API nu kent
+ *   (sonnet, anders haiku) en probeert opnieuw — een volgende uitfasering legt de factuurintake niet meer stil.
  * Versie: 1.6.1 (2026-11-18) — JAARVERBRUIK (Johan): nieuw optioneel veld jaarverbruikKwh = het jaarverbruik dat de factuur
  *   EXPLICIET vermeldt (bv. Electrabel «Jaarverbruik : 1.043,010 MWh»). Additief; afnameKwh ongewijzigd. Gebruikt door Betere Lader.
  * Versie: 1.5.5 (2026-09-30) — PERIODE-RECONCILIATIE via tot_excl (Johan): sommige facturen leveren de ENERGIE-post én de
@@ -463,6 +466,20 @@ Geef ALLEEN het JSON object terug, zonder enige andere tekst eromheen.`;
 }
 
 // ─── Anthropic API call ──────────────────────────────────────────────────────
+// 1.6.2: model dat de API nu kent (cache 24 u) — terugval als het ingestelde model uitgefaseerd is.
+const _modelCache = { id: null, ts: 0 };
+function _isModelWeg(e) { const t = String((e && e.message) || ''); return /HTTP 404/.test(t) && /not_found_error/.test(t) && /model/i.test(t); }
+async function kiesActueelModel(apiKey, nietDit) {
+  if (_modelCache.id && _modelCache.id !== nietDit && Date.now() - _modelCache.ts < 86400e3) return _modelCache.id;
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/models?limit=100', { headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' } });
+    const j = await r.json(); const ids = ((j && j.data) || []).map(m => m.id).filter(id => id && id !== nietDit);
+    const kies = ids.find(id => /sonnet/i.test(id)) || ids.find(id => /haiku/i.test(id)) || ids[0] || null;
+    if (kies) { _modelCache.id = kies; _modelCache.ts = Date.now(); }
+    return kies;
+  } catch (e) { return null; }
+}
+
 async function callAnthropic({ apiKey, model, files, timeoutMs = 120000 }) {
   // v1.4.1: timeout 30s → 120s. Sonnet-4-5 die een PDF van meerdere pagina's leest
   // (max_tokens 8000, multi-EAN + tariefkaart + CRM) haalde regelmatig >30s → HTTP 504.
@@ -1221,7 +1238,7 @@ async function run({ files, postcodes, tarieven, apiKey, model, retries = 2 }) {
   if (!postcodes || typeof postcodes !== 'object') throw new Error('postcodes lookup niet beschikbaar');
   if (!tarieven || typeof tarieven !== 'object') throw new Error('tarieven lookup niet beschikbaar');
 
-  const usedModel = model || process.env.FACTUUR_MODEL || 'claude-sonnet-4-5';
+  let usedModel = model || process.env.FACTUUR_MODEL || 'claude-sonnet-5-5';   // 1.6.2: let — kan wisselen bij een uitgefaseerd model
   const t0 = Date.now();
 
   // Stap 1: AI-extractie met GEVALIDEERDE retry (v1.4.4).
@@ -1245,6 +1262,10 @@ async function run({ files, postcodes, tarieven, apiKey, model, retries = 2 }) {
     } catch (e) {
       lastError = e;
       console.warn(`[extract] poging ${attempt + 1}/${retries + 1} mislukt: ${e.message}`);
+      if (_isModelWeg(e)) {   // 1.6.2: model uitgefaseerd → actueel model kiezen; deze poging telt niet mee
+        const nieuw = await kiesActueelModel(apiKey, usedModel);
+        if (nieuw && nieuw !== usedModel) { console.warn(`[extract] model ${usedModel} bestaat niet meer → ${nieuw}`); usedModel = nieuw; attempt--; continue; }
+      }
     }
   }
   if (!parsed) {
@@ -1655,9 +1676,9 @@ async function run({ files, postcodes, tarieven, apiKey, model, retries = 2 }) {
       input_tokens: aiResult.usage.input_tokens,
       output_tokens: aiResult.usage.output_tokens,
       n_files: files.length,
-      version: '1.5.6'
+      version: '1.6.2'
     }
   };
 }
 
-module.exports = { run, DNB_TO_TARIEF_KEY, detecteerVoorschot, _lijnSommen, _pdfEanScan, _gs1Ok };
+module.exports = { run, kiesActueelModel, DNB_TO_TARIEF_KEY, detecteerVoorschot, _lijnSommen, _pdfEanScan, _gs1Ok };

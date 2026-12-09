@@ -140,7 +140,7 @@ function _normaliseerOfferte(parsed) {
 async function extractOfferte({ files, apiKey, model, retries = 1 }) {
   if (!apiKey) throw new Error('ANTHROPIC_API_KEY niet beschikbaar');
   if (!Array.isArray(files) || files.length === 0) throw new Error('Geen bestanden meegegeven');
-  const usedModel = model || process.env.OFFERTE_MODEL || process.env.FACTUUR_MODEL || 'claude-sonnet-4-5';
+  const usedModel = model || process.env.OFFERTE_MODEL || process.env.FACTUUR_MODEL || 'claude-sonnet-5-5';
   const t0 = Date.now();
   let raw, parsed, lastError;
   for (let att = 0; att <= retries; att++) {
