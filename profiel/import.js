@@ -347,7 +347,7 @@ Regels:
 async function aiSpec(rows, sn, rol, opts) {
   const apiKey = (opts && opts.apiKey) || process.env.ANTHROPIC_API_KEY;
   if (!apiKey) throw new Error('ANTHROPIC_API_KEY niet beschikbaar');
-  const model = (opts && opts.model) || process.env.PROFIEL_MODEL || process.env.FACTUUR_MODEL || 'claude-sonnet-4-5';
+  const model = (opts && opts.model) || process.env.PROFIEL_MODEL || process.env.FACTUUR_MODEL || 'claude-sonnet-5-5';
   const det = `Automatische detectie: kind=${sn.kind}, delimiter=${JSON.stringify(sn.delimiter)}, decimaal=${sn.decimal}, has_header=${sn.has_header}, skip_rows=${sn.skip_rows}, kolommen=${sn.ncol}\n` +
     `Header: ${JSON.stringify(sn.header)}\nKolomtypes (dt=datum+tijd, d=datum, t=tijd, n=getal, s=tekst, e=leeg): ${JSON.stringify(sn.types)}\n` +
     `Rol van dit bestand volgens de gebruiker: ${rol === 'injectie' ? 'INJECTIE-profiel' : 'AFNAME-profiel (kan ook injectie bevatten)'}\n` +
