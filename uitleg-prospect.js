@@ -1,7 +1,7 @@
 'use strict';
-// Uitlegvideo «Van locatie tot afspraak» (ewb.js v1.15.0, Johan 08-12) — handleiding Lead Generator 1.24:
+// Uitlegvideo «Van locatie tot afspraak» (ewb.js v1.15.0, Johan 08-12) — handleiding Lead Generator 1.25 (09-12: scène «Wat we bouwen» weg, vier stappen):
 //   locatie met MS-cabine · Street View in de tooltip · luchtfoto + bestaande PV · verrijken · bedrijven in de buurt met KBO op adres ·
-//   prospect (web + KBO, projectnummer) · telefoon en bellen · rechtspersoon kiezen · op de site · wat we bouwen ·
+//   prospect (web + KBO, projectnummer) · telefoon en bellen · rechtspersoon kiezen · op de site ·
 //   gesprek + volgende actie voor Jan (ECS Power): op bezoek gaan.
 // Zelfde stijl als uitleg-leadgen.js: 1120×630 HTML-beeld, browserkader rechts met schermafbeelding, tekst links, rol «docu».
 // Schermafbeeldingen: fluctus-web public/ec-img/uitleg-prospect/*.jpg (genomen 08-12-2026, Veurne, Industriegebied II;
@@ -64,7 +64,7 @@ const regels = (...r) => `<div style="display:flex;flex-direction:column;gap:9px
 
 const D = { // pixelmaten van de uitsneden (ec-img/uitleg-prospect)
   '01-kaart': [1512, 767], '02-cabine-sv': [899, 586], '03-luchtfoto-pv': [1171, 713], '04-verrijk': [900, 713], '05-buurt': [1040, 713],
-  '06-kies': [900, 713], '07-prospect': [900, 713], '08-kbo': [900, 713], '09-site': [900, 713], '10-bouw': [900, 713], '11-gesprek': [900, 713]
+  '06-kies': [900, 713], '07-prospect': [900, 713], '08-kbo': [900, 713], '09-site': [900, 713], '11-gesprek': [900, 713]
 };
 
 function beelden({ AB, qr, link }) {
@@ -99,7 +99,7 @@ function beelden({ AB, qr, link }) {
     '03-luchtfoto-pv', [0.341, 0.466, 0.234, 0.286]);
 
   // 5 · Verrijken
-  sc('Verrijken', 'Klik op de plek, en de fiche opent links, in vijf stappen. Stap één: verrijken. Google zoekt het bedrijf op deze plek, en het dakpotentieel: wat er op het dak kan, niet wat er al ligt. Hier vindt Google enkel de zone, dus zoeken we verder.',
+  sc('Verrijken', 'Klik op de plek, en de fiche opent links, in vier stappen. Stap één: verrijken. Google zoekt het bedrijf op deze plek, en het dakpotentieel: wat er op het dak kan, niet wat er al ligt. Hier vindt Google enkel de zone, dus zoeken we verder.',
     '<span class="stap">1</span>Bedrijf', '<em>Verrijken</em><br>met Google',
     regels(regel('gebouw', 'Bedrijf op deze plek'), regel('zon', 'Dakpotentieel: wat er kan'), regel('pijl', 'Niet juist? Bedrijven in de buurt')),
     '04-verrijk', [0.013, 0.303, 0.351, 0.4]);
@@ -118,48 +118,42 @@ function beelden({ AB, qr, link }) {
 
   // 8 · Prospect met projectnummer
   sc('De prospect', 'Kies je het bedrijf, dan doorzoekt het systeem de website en de KBO, en krijgt de prospect meteen een projectnummer. Je ziet de officiële naam, het BTW-nummer, de zetel en het installatieadres.',
-    '<span class="stap">4</span>Prospectfiche', 'Meteen een<br><em>projectnummer</em>',
+    '<span class="stap">3</span>Prospectfiche', 'Meteen een<br><em>projectnummer</em>',
     regels(regel('check', 'Website en KBO doorzocht'), regel('gebouw', 'Officiële naam, BTW, zetel'), regel('kaart', 'Installatieadres')),
     '07-prospect', [0.013, 0.37, 0.351, 0.2]);
 
   // 9 · Telefoon en bellen
   sc('Telefoon en bellen', 'Alle telefoonnummers staan erbij, met hun bron: Google of de website. Vind je niets, dan zoekt de knop Zoek telefoon op het web verder, met de KBO-naam en het adres, en met één klik op het nummer bel je meteen.',
-    '<span class="stap">4</span>Bellen', 'Alle nummers,<br><em>met hun bron</em>',
+    '<span class="stap">3</span>Bellen', 'Alle nummers,<br><em>met hun bron</em>',
     regels(regel('tel', 'Google en website'), regel('check', 'Niets? Zoek op het web'), regel('pijl', 'Klik op het nummer = bellen')),
     '07-prospect', [0.013, 0.625, 0.351, 0.135]);
 
   // 10 · Rechtspersoon kiezen
   sc('Rechtspersoon', 'Twijfelt het systeem over de rechtspersoon, dan kies je zelf, met één klik. Hier staat het BTW-nummer op de website, en ligt de zetel in Koksijde. De andere ondernemingen op hetzelfde adres staan eronder.',
-    '<span class="stap">4</span>KBO', 'De juiste<br><em>rechtspersoon</em>',
+    '<span class="stap">3</span>KBO', 'De juiste<br><em>rechtspersoon</em>',
     regels(regel('check', 'BTW op de website'), regel('kaart', 'Ondernemingen op hetzelfde adres'), regel('pijl', 'Eén klik = gekozen')),
     '08-kbo', [0.098, 0.541, 0.26, 0.37]);
 
   // 11 · Op de site
-  sc('Op de site', 'Stap twee: wat staat er op de site? Vink de middenspanningscabine aan, of dubbelklik erop. Ga je met de muis over een rij, dan licht het punt op de kaart op. Met een eigen cabine is de aansluiting middenspanning.',
+  sc('Op de site', 'Stap twee: wat staat er op de site? Vink de middenspanningscabine aan, of dubbelklik erop. Ga je met de muis over een rij, dan licht het punt op de kaart op. Met een eigen cabine is de aansluiting middenspanning. Wat we bouwen, bekijken we pas tijdens het bezoek.',
     '<span class="stap">2</span>Op de site', 'Cabine, PV<br>en <em>parking</em>',
     regels(regel('bliksem', 'Cabine aanvinken = MS'), regel('zon', 'Bestaande PV aanvinken'), regel('oog', 'Hover = punt op de kaart')),
     '09-site', [0.024, 0.185, 0.329, 0.4]);
 
-  // 12 · Wat we bouwen
-  sc('Wat we bouwen', 'Stap drie: wat we bouwen. Neem het dakpotentieel over, of vul je eigen schatting in. Het systeem rekent de omvormers en de cabine uit, en je noteert de parking en of er laadpalen nodig zijn.',
-    '<span class="stap">3</span>Wat we bouwen', 'kWp, omvormers<br>en <em>cabine</em>',
-    regels(regel('zon', 'kWp: dakpotentieel of eigen schatting'), regel('bliksem', 'Omvormers en cabinestaffel'), regel('check', 'Parking en laadpalen')),
-    '10-bouw', [0.024, 0.27, 0.329, 0.19]);
-
-  // 13 · Gesprek en volgende actie voor Jan
+  // 12 · Gesprek en volgende actie voor Jan
   sc('Gesprek en volgende actie', 'Na het gesprek noteer je wat er gezegd werd, en de volgende actie. Hier: op bezoek gaan, voor Jan van ECS Power, tegen vijftien december. Bewaar, en Jan krijgt een mail, en ziet de actie in Projecten.',
-    '<span class="stap">5</span>Volgende actie', 'Het gesprek,<br>en <em>wie</em> volgt op',
+    '<span class="stap">4</span>Volgende actie', 'Het gesprek,<br>en <em>wie</em> volgt op',
     regels(regel('tel', 'Verslag van het gesprek'), regel('pijl', 'Volgende actie: op bezoek'), regel('klok', 'Voor wie en tegen wanneer'), regel('check', 'Mail + zichtbaar in Projecten')),
     '11-gesprek', [0.013, 0.446, 0.351, 0.314]);
 
-  // 14 · Boodschap
+  // 13 · Boodschap
   L.push({ titel: 'Boodschap', tekst: 'Van locatie tot afspraak: vinden, verrijken, bellen en doorgeven, in één fiche.',
     html: basis(`<div style="margin:auto 0"><div style="margin-bottom:20px">${ecLogo(AB, 28)}</div>
       <div style="font-size:40px;font-weight:800;line-height:1.18">Van locatie<br>tot afspraak.</div>
       <div style="margin-top:18px;font-size:24px;font-weight:700;color:${GROEN};line-height:1.3">Vinden · verrijken ·<br>bellen · doorgeven</div>
       <div style="margin-top:18px;font-size:19px;color:#dfe6f0">In één fiche, in de Lead Generator.</div></div>`, { AB, bg: 'kmo-transitie-3', pos: 'right center', breed: 600 }) });
 
-  // 15 · Eindbeeld
+  // 14 · Eindbeeld
   L.push({ titel: 'Slot', eind: true, tekst: 'Open de Lead Generator in Energie-Compas, en probeer het zelf.',
     html: basis(`<div style="display:flex;height:100%;align-items:center;justify-content:space-between;gap:40px">
       <div><div style="margin-bottom:20px">${ecLogo(AB, 30)}</div>
