@@ -117,22 +117,22 @@ function beelden({ AB, qr, link }) {
     '06-kies', [0.024, 0.381, 0.329, 0.2]);
 
   // 8 · Prospect met projectnummer
-  sc('De prospect', 'Kies je het bedrijf, dan doorzoekt het systeem de website en de KBO, en krijgt de prospect meteen een projectnummer. Je ziet de officiële naam, het BTW-nummer, de zetel en het installatieadres.',
+  sc('De prospect', 'Kies je het bedrijf, dan doorzoekt het systeem de website en de KBO, en krijgt de prospect meteen een projectnummer. Je ziet de officiële naam, het BTW-nummer, de zetel en het installatieadres. Vul ook de contactpersoon in: naam, functie, e-mail en GSM.',
     '<span class="stap">3</span>Prospectfiche', 'Meteen een<br><em>projectnummer</em>',
-    regels(regel('check', 'Website en KBO doorzocht'), regel('gebouw', 'Officiële naam, BTW, zetel'), regel('kaart', 'Installatieadres')),
-    '07-prospect', [0.013, 0.37, 0.351, 0.2]);
+    regels(regel('check', 'Website en KBO doorzocht'), regel('gebouw', 'Officiële naam, BTW, zetel'), regel('tel', 'Contactpersoon voor de afspraak')),
+    '07-prospect', [0.013, 0.245, 0.351, 0.43]);
 
   // 9 · Telefoon en bellen
   sc('Telefoon en bellen', 'Alle telefoonnummers staan erbij, met hun bron: Google of de website. Vind je niets, dan zoekt de knop Zoek telefoon op het web verder, met de KBO-naam en het adres, en met één klik op het nummer bel je meteen.',
     '<span class="stap">3</span>Bellen', 'Alle nummers,<br><em>met hun bron</em>',
     regels(regel('tel', 'Google en website'), regel('check', 'Niets? Zoek op het web'), regel('pijl', 'Klik op het nummer = bellen')),
-    '07-prospect', [0.013, 0.625, 0.351, 0.135]);
+    '07-prospect', [0.013, 0.718, 0.351, 0.125]);
 
   // 10 · Rechtspersoon kiezen
   sc('Rechtspersoon', 'Twijfelt het systeem over de rechtspersoon, dan kies je zelf, met één klik. Hier staat het BTW-nummer op de website, en ligt de zetel in Koksijde. De andere ondernemingen op hetzelfde adres staan eronder.',
     '<span class="stap">3</span>KBO', 'De juiste<br><em>rechtspersoon</em>',
     regels(regel('check', 'BTW op de website'), regel('kaart', 'Ondernemingen op hetzelfde adres'), regel('pijl', 'Eén klik = gekozen')),
-    '08-kbo', [0.098, 0.541, 0.26, 0.37]);
+    '08-kbo', [0.098, 0.40, 0.26, 0.31]);
 
   // 11 · Op de site
   sc('Op de site', 'Stap twee: wat staat er op de site? Vink de middenspanningscabine aan, of dubbelklik erop. Ga je met de muis over een rij, dan licht het punt op de kaart op. Met een eigen cabine is de aansluiting middenspanning. Wat we bouwen, bekijken we pas tijdens het bezoek.',
@@ -140,14 +140,14 @@ function beelden({ AB, qr, link }) {
     regels(regel('bliksem', 'Cabine aanvinken = MS'), regel('zon', 'Bestaande PV aanvinken'), regel('oog', 'Hover = punt op de kaart')),
     '09-site', [0.024, 0.185, 0.329, 0.4]);
 
-  // 12 · Gesprek en volgende actie voor Jan
-  sc('Gesprek en volgende actie', 'Na het gesprek noteer je wat er gezegd werd, en de volgende actie. Hier: op bezoek gaan, voor Jan van ECS Power, tegen vijftien december. Bewaar, en Jan krijgt een mail, en ziet de actie in Projecten.',
-    '<span class="stap">4</span>Volgende actie', 'Het gesprek,<br>en <em>wie</em> volgt op',
-    regels(regel('tel', 'Verslag van het gesprek'), regel('pijl', 'Volgende actie: op bezoek'), regel('klok', 'Voor wie en tegen wanneer'), regel('check', 'Mail + zichtbaar in Projecten')),
-    '11-gesprek', [0.013, 0.446, 0.351, 0.314]);
+  // 12 · Gesprek en afspraak voor Jan (bevestiging met .ics naar Jan en de klant)
+  sc('Gesprek en afspraak', 'Na het gesprek noteer je wat er gezegd werd, en de volgende actie. Hier: op bezoek gaan, voor Jan van ECS Power. Vink Afspraak aan, en kies de datum en het uur. Jan en de klant krijgen een bevestiging, met een uitnodiging die meteen in hun agenda opent.',
+    '<span class="stap">4</span>Afspraak', 'Het gesprek,<br>en de <em>afspraak</em>',
+    regels(regel('tel', 'Verslag van het gesprek'), regel('pijl', 'Op bezoek, voor Jan'), regel('klok', 'Datum en uur'), regel('check', 'Bevestiging + agenda (.ics)')),
+    '11-gesprek', [0.013, 0.22, 0.351, 0.62]);
 
   // 13 · Boodschap
-  L.push({ titel: 'Boodschap', tekst: 'Van locatie tot afspraak: vinden, verrijken, bellen en doorgeven, in één fiche.',
+  L.push({ titel: 'Boodschap', tekst: 'Van locatie tot afspraak: vinden, verrijken, bellen en de afspraak bevestigen, in één fiche.',
     html: basis(`<div style="margin:auto 0"><div style="margin-bottom:20px">${ecLogo(AB, 28)}</div>
       <div style="font-size:40px;font-weight:800;line-height:1.18">Van locatie<br>tot afspraak.</div>
       <div style="margin-top:18px;font-size:24px;font-weight:700;color:${GROEN};line-height:1.3">Vinden · verrijken ·<br>bellen · doorgeven</div>
