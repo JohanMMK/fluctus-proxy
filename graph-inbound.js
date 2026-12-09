@@ -183,6 +183,21 @@ async function moveToFolder(msgId, name) {
   if (!r.ok) throw new Error('Graph moveToFolder(' + name + '): HTTP ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 200));
   return true;
 }
+// 15.537.0: berichten in een submap onder de Inbox (id, afzender, ontvangsttijd) — voor het herstel van opgegeven mails.
+async function mapBerichten(name, top = 200) {
+  const mb = encodeURIComponent(_env('GRAPH_MAILBOX'));
+  const f = await ensureFolder(name);
+  const r = await _g(`/users/${mb}/mailFolders/${encodeURIComponent(f)}/messages?$select=id,subject,from,receivedDateTime&$top=${Math.min(+top || 200, 500)}`);
+  if (!r.ok) throw new Error('Graph mapBerichten(' + name + '): HTTP ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 200));
+  const j = await r.json();
+  return (j.value || []).map(m => ({ id: m.id, subject: m.subject || '', from: (m.from && m.from.emailAddress && m.from.emailAddress.address) || '', ontvangen: m.receivedDateTime || '' }));
+}
+async function naarInbox(msgId) {
+  const mb = encodeURIComponent(_env('GRAPH_MAILBOX'));
+  const r = await _g(`/users/${mb}/messages/${encodeURIComponent(msgId)}/move`, { method: 'POST', body: JSON.stringify({ destinationId: 'inbox' }) });
+  if (!r.ok) throw new Error('Graph naarInbox: HTTP ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 200));
+  return true;
+}
 async function moveToVerwerkt(msgId) { return moveToFolder(msgId, 'Verwerkt'); }   // back-compat
 
 // v15.157: KLANTMAIL VIA GRAPH — verstuur vanuit de EK-mailbox zelf (energiekompas@fluctus.net). Dit is een échte
@@ -462,4 +477,4 @@ async function archiveerVerzonden(o) {
   }
   return res;
 }
-module.exports = { alleBijlagen, zoekBerichten, conversatieBerichten, bijlagenInfo, graphEnabled, getToken, fetchUnread, fetchRecent, getPdfAttachments, getProfielAttachments, getBody, markRead, moveToFolder, ensureFolder, moveToVerwerkt, sendMail, createDraft, createReplyDraft, fluctusGraphEnabled, archiveerVerzonden, archiefMapId };
+module.exports = { alleBijlagen, zoekBerichten, conversatieBerichten, bijlagenInfo, graphEnabled, getToken, fetchUnread, fetchRecent, getPdfAttachments, getProfielAttachments, getBody, markRead, moveToFolder, ensureFolder, moveToVerwerkt, mapBerichten, naarInbox, sendMail, createDraft, createReplyDraft, fluctusGraphEnabled, archiveerVerzonden, archiefMapId };
