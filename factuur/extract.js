@@ -9,6 +9,10 @@
  *   enkel als eanBlokken leeg was) met _rol_bron 'eanNrs'; (3) deterministische PDF-tekstscan (zlib-inflate van de
  *   content-streams, GS1-controlecijfer) vult ontbrekende EAN's aan (_rol_bron 'pdf_scan'); (4) dedup op 18 cijfers;
  *   (5) aansluitingen-telling eanAansluitingen {afname, injectie, gas, zeker_afname, zeker_injectie} voor de splits-check.
+ * Versie: 1.6.3 (2026-12-10) — AFGEKAPT ANTWOORD (Johan): uploads met veel inhoud faalden 3x met «Unexpected end of JSON input»:
+ *   het JSON-antwoord werd afgekapt op max_tokens 8000. Nu max_tokens 16000 (env FACTUUR_MAX_TOKENS); stopt het model toch op
+ *   max_tokens, dan verdubbelt de volgende poging (tot 32000) en de fout zegt dat expliciet. Tekstblok gezocht op type 'text'.
+ *   Timeout 120 s → 240 s (env FACTUUR_TIMEOUT_MS).
  * Versie: 1.6.2 (2026-12-09) — MODEL-TERUGVAL (Johan): claude-sonnet-4-5 is op 30-11-2026 uitgefaseerd (HTTP 404). Standaard nu
  *   claude-sonnet-5-5; geeft de API 404 «model … not found», dan kiest run() via /v1/models een model dat de API nu kent
  *   (sonnet, anders haiku) en probeert opnieuw — een volgende uitfasering legt de factuurintake niet meer stil.
@@ -480,7 +484,7 @@ async function kiesActueelModel(apiKey, nietDit) {
   } catch (e) { return null; }
 }
 
-async function callAnthropic({ apiKey, model, files, timeoutMs = 120000 }) {
+async function callAnthropic({ apiKey, model, files, timeoutMs = (+process.env.FACTUUR_TIMEOUT_MS || 240000), maxTokens = (+process.env.FACTUUR_MAX_TOKENS || 16000) }) {
   // v1.4.1: timeout 30s → 120s. Sonnet-4-5 die een PDF van meerdere pagina's leest
   // (max_tokens 8000, multi-EAN + tariefkaart + CRM) haalde regelmatig >30s → HTTP 504.
   // Railway kapt de request niet af binnen 120s, dus dit is de veilige bovengrens.
@@ -510,7 +514,7 @@ async function callAnthropic({ apiKey, model, files, timeoutMs = 120000 }) {
       },
       body: JSON.stringify({
         model,
-        max_tokens: 8000,   // v1.4: meer velden (multi-EAN + tariefkaart + CRM)
+        max_tokens: maxTokens,   // v1.6.3: 8000 → 16000 (afgekapte JSON bij grote facturen)
         system: buildSystemPrompt(),
         messages: [{ role: 'user', content: contentBlocks }]
       }),
@@ -522,7 +526,9 @@ async function callAnthropic({ apiKey, model, files, timeoutMs = 120000 }) {
       throw new Error(`Anthropic HTTP ${r.status}: ${errBody.slice(0, 300)}`);
     }
     const json = await r.json();
-    return { rawText: json.content?.[0]?.text || '', usage: json.usage || {} };
+    const tb = (json.content || []).filter(b => b && b.type === 'text').map(b => b.text || '').join('');   // v1.6.3
+    if (json.stop_reason === 'max_tokens') { const e = new Error(`antwoord afgekapt op max_tokens ${maxTokens}`); e.maxTokens = maxTokens; throw e; }
+    return { rawText: tb, usage: json.usage || {} };
   } finally {
     clearTimeout(timer);
   }
@@ -1238,6 +1244,7 @@ async function run({ files, postcodes, tarieven, apiKey, model, retries = 2 }) {
   if (!postcodes || typeof postcodes !== 'object') throw new Error('postcodes lookup niet beschikbaar');
   if (!tarieven || typeof tarieven !== 'object') throw new Error('tarieven lookup niet beschikbaar');
 
+  let usedMaxTokens = 0;   // 1.6.3: verdubbelt na een afgekapt antwoord
   let usedModel = model || process.env.FACTUUR_MODEL || 'claude-sonnet-5-5';   // 1.6.2: let — kan wisselen bij een uitgefaseerd model
   const t0 = Date.now();
 
@@ -1252,7 +1259,7 @@ async function run({ files, postcodes, tarieven, apiKey, model, retries = 2 }) {
   let besteParsed = null, besteRegels = null;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
-      aiResult = await callAnthropic({ apiKey, model: usedModel, files });
+      aiResult = await callAnthropic({ apiKey, model: usedModel, files, ...(usedMaxTokens ? { maxTokens: usedMaxTokens } : {}) });
       const kandidaat = parseJsonResponse(aiResult.rawText);
       const rc = regelsCheck(kandidaat);
       if (rc.ok) { parsed = kandidaat; regels = rc; if (attempt > 0) console.log(`[extract] poging ${attempt + 1} geslaagd na gefaalde regelcontrole`); break; }
@@ -1262,6 +1269,7 @@ async function run({ files, postcodes, tarieven, apiKey, model, retries = 2 }) {
     } catch (e) {
       lastError = e;
       console.warn(`[extract] poging ${attempt + 1}/${retries + 1} mislukt: ${e.message}`);
+      if (e && e.maxTokens && e.maxTokens < 32000) usedMaxTokens = Math.min(32000, e.maxTokens * 2);   // 1.6.3
       if (_isModelWeg(e)) {   // 1.6.2: model uitgefaseerd → actueel model kiezen; deze poging telt niet mee
         const nieuw = await kiesActueelModel(apiKey, usedModel);
         if (nieuw && nieuw !== usedModel) { console.warn(`[extract] model ${usedModel} bestaat niet meer → ${nieuw}`); usedModel = nieuw; attempt--; continue; }
@@ -1676,7 +1684,7 @@ async function run({ files, postcodes, tarieven, apiKey, model, retries = 2 }) {
       input_tokens: aiResult.usage.input_tokens,
       output_tokens: aiResult.usage.output_tokens,
       n_files: files.length,
-      version: '1.6.2'
+      version: '1.6.3'
     }
   };
 }
