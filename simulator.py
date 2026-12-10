@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # ============================================================================
 # FLUCTUS BATTERY DISPATCH SIMULATOR
+# Versie:        v1.31.0 (2026-12-10, Johan, Vangheluwe): BETALEND PLEIN — 'gelijktijdig_max' (EK ≥ 0.272.0) begrenst de gelijktijdige
+#                sessies van een bezoekers-/kadeplein (de reservepaal laadt nooit tegelijk op vol vermogen); zonder veld = aantal_palen.
 # Versie:        v1.30.0 (2026-11-26, Johan): BTW PARTICULIER — inp['btw_klant_pct'] (server 15.474.0, enkel particulier vanuit EK):
 #                de jaarfactuur rekent de afnameposten × (1 + pct/100), injectie-energie en energiefonds btw-vrij; subtotaal_excl_btw
 #                = klantkost incl. btw, subtotaal_zonder_btw = excl. De sturing (LP) rekent nog excl. btw. Zonder het veld: identiek.
@@ -902,6 +904,10 @@ def _laadplein_prep(inp: dict, sim_timestamps: list) -> dict:
             paal_kw = float(p.get('paal_kw') or 0) or _LAADPUNT_KW.get(p.get('paaltype', 'AC22'), 22.0)
             dur_min = float(p.get('duur_min', 30) or 30)
             aantal_palen = max(1, int(p.get('aantal_palen', 1) or 1))
+            # v1.31.0 (Johan 10-12, Vangheluwe): de reservepaal laadt nooit tegelijk op vol vermogen → de gelijktijdige
+            #   sessies (en dus de piek van het plein) begrensd op gelijktijdig_max (EK ≥ 0.272.0); zonder veld = alle palen.
+            _gmax = int(p.get('gelijktijdig_max') or 0)
+            palen_gelijk = min(aantal_palen, _gmax) if _gmax > 0 else aantal_palen
             dpw = int(p.get('dagen_per_week', 7) or 7)
             if dpw not in (5, 6, 7):
                 dpw = 7
@@ -922,7 +928,7 @@ def _laadplein_prep(inp: dict, sim_timestamps: list) -> dict:
                     if ns - n1 > 0 and ve > 0:
                         vensters.append((0.0, ve, ns - n1))
             _gen = (str(p.get('paaltype', '')).upper() == 'GEN') or bool(p.get('_generator'))
-            demand = _bezoekers_demand(sim_timestamps, paal_kw, vensters, dur_min, dpw, aantal_palen,
+            demand = _bezoekers_demand(sim_timestamps, paal_kw, vensters, dur_min, dpw, palen_gelijk,
                                        wachtrij=bool(p.get('wachtrij')) and not _gen)
             periode_kwh = sum(demand) * 0.25
             sessies_dag = sum(ns for (_a, _b, ns) in vensters)
