@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 # ============================================================================
 # FLUCTUS BATTERY DISPATCH SIMULATOR
+# Versie:        v1.32.0 (2026-12-11, Johan, Vandenhende): TIJDSAFHANKELIJK NETTARIEF (Wallonië LS ≤ 56 kVA, tarief IMPACT /
+#                bihoraire) — een tariefkaart met 'tou_uur_eur_mwh' (24 waarden, €/MWh per uur van de dag, alle dagen) vervangt
+#                'proportioneel_eur_mwh': de LP-objective krijgt per kwartier het uurtarief (contract['_lp_tou'], per horizon),
+#                de jaarfactuur rekent groep B proportioneel per kwartier op het uur van de timestamp. Zonder het veld: identiek.
 # Versie:        v1.31.0 (2026-12-10, Johan, Vangheluwe): BETALEND PLEIN — 'gelijktijdig_max' (EK ≥ 0.272.0) begrenst de gelijktijdige
 #                sessies van een bezoekers-/kadeplein (de reservepaal laadt nooit tegelijk op vol vermogen); zonder veld = aantal_palen.
 # Versie:        v1.30.0 (2026-11-26, Johan): BTW PARTICULIER — inp['btw_klant_pct'] (server 15.474.0, enkel particulier vanuit EK):
@@ -1499,12 +1503,34 @@ def _gin_cap_normaal(consumption_kw: list, pv_kw: list, max_afname_hard: float) 
     return min(max_afname_hard, math.ceil(p_nat))
 
 
+def _tou_lijst(tarieven: dict):
+    """v1.32.0: 24 uurwaarden (€/MWh) van een tijdsafhankelijk proportioneel nettarief, of None."""
+    try:
+        L = (tarieven or {}).get('tou_uur_eur_mwh')
+        if isinstance(L, (list, tuple)) and len(L) == 24:
+            return [float(x or 0.0) for x in L]
+    except Exception:
+        pass
+    return None
+
+
+def _tou_t(contract: dict, t: int) -> float:
+    """v1.32.0: extra afname-volumekost (€/MWh) voor kwartier t van de LP-horizon (contract['_lp_tou'])."""
+    L = (contract or {}).get('_lp_tou')
+    if not L:
+        return 0.0
+    try:
+        return float(L[t]) if 0 <= t < len(L) else 0.0
+    except Exception:
+        return 0.0
+
+
 def _lp_volume_kosten(tarieven: dict, jaar_mwh: float):
     """v1.16.0: marginale VOLUME-kosten per MWh die de factuur aanrekent maar die niet in spot/markup/GSC/WKK/
     vergroening zitten → (afname_eur_mwh, injectie_eur_mwh) voor de LP-objective. Zelfde tariefsleutels als
     bereken_jaarfactuur (groep B proportioneel, D transport-kWh, E heffingen + accijns op de marginale schijf)."""
     t = tarieven or {}
-    afn = (float(t.get('proportioneel_eur_mwh', 0.0) or 0.0)
+    afn = ((0.0 if _tou_lijst(t) else float(t.get('proportioneel_eur_mwh', 0.0) or 0.0))   # v1.32.0: TOU per kwartier apart
            + float(t.get('transport_systeembeheer_eur_mwh', 0.0) or 0.0)
            + float(t.get('transport_reserves_eur_mwh', 0.0) or 0.0)
            + float(t.get('transport_marktintegratie_eur_mwh', 0.0) or 0.0)
@@ -1737,7 +1763,7 @@ def lp_dispatch_day(
         # Energiekost afname (€/kwartier): kW * 0.25 * (€/MWh) / 1000
         # v1.1: vergroening (€/MWh) wordt opgeteld bij afnameprijs.
         # Geen floor op injectieprijs — kan negatief zijn bij negatieve spot.
-        prijs_afn_t = (dispatch_prijs[t] + markup_per_mwh + gsc + wkk + vergroening + _vol_afn) / 1000.0   # v1.16.0: + volume-kosten
+        prijs_afn_t = (dispatch_prijs[t] + markup_per_mwh + gsc + wkk + vergroening + _vol_afn + _tou_t(contract, t)) / 1000.0   # v1.16.0: + volume-kosten; v1.32.0: + TOU
         prijs_inj_t = (dispatch_prijs[t] - markdown_per_mwh - _vol_inj) / 1000.0
         obj_terms.append(prijs_afn_t * grid_in[t] * dt_h)
         obj_terms.append(-prijs_inj_t * grid_out[t] * dt_h)
@@ -1937,7 +1963,7 @@ def lp_dispatch_month_arb(
     obj_terms = []
     eps_penalty = 1.0 / 1000.0
     for t in range(H):
-        prijs_afn_t = (dispatch_prijs[t] + markup_per_mwh + gsc + wkk + vergroening + _vol_afn) / 1000.0   # v1.16.0: + volume-kosten
+        prijs_afn_t = (dispatch_prijs[t] + markup_per_mwh + gsc + wkk + vergroening + _vol_afn + _tou_t(contract, t)) / 1000.0   # v1.16.0: + volume-kosten; v1.32.0: + TOU
         prijs_inj_t = (dispatch_prijs[t] - markdown_per_mwh - _vol_inj) / 1000.0
         obj_terms.append(prijs_afn_t * grid_in[t] * dt_h)
         obj_terms.append(-prijs_inj_t * grid_out[t] * dt_h)
@@ -2152,7 +2178,7 @@ def lp_dispatch_day_bsp(
             prijs_dam_afn = (spot_eur_mwh[t] + markup_per_mwh) / 1000.0
             prijs_dam_inj = (spot_eur_mwh[t] - markdown_per_mwh) / 1000.0
             prijs_imb = imb_eur_mwh[t] / 1000.0
-            belastingen_per_kwh = (gsc + wkk + vergroening + _vol_afn) / 1000.0   # v1.16.0: + volume-kosten afname
+            belastingen_per_kwh = (gsc + wkk + vergroening + _vol_afn + _tou_t(contract, t)) / 1000.0   # v1.16.0: + volume-kosten afname; v1.32.0: + TOU
 
             obj_terms.append(prijs_dam_afn * nom_afn[t] * dt_h)
             obj_terms.append(-prijs_dam_inj * nom_inj[t] * dt_h)
@@ -2579,7 +2605,7 @@ def lp_dispatch_month_bsp(
             prijs_dam_afn = (spot_eur_mwh[t] + markup_per_mwh) / 1000.0
             prijs_dam_inj = (spot_eur_mwh[t] - markdown_per_mwh) / 1000.0
             prijs_imb = imb_eur_mwh[t] / 1000.0
-            belastingen_per_kwh = (gsc + wkk + vergroening + _vol_afn) / 1000.0   # v1.16.0: + volume-kosten afname
+            belastingen_per_kwh = (gsc + wkk + vergroening + _vol_afn + _tou_t(contract, t)) / 1000.0   # v1.16.0: + volume-kosten afname; v1.32.0: + TOU
 
             obj_terms.append(prijs_dam_afn * nom_afn[t] * dt_h)
             obj_terms.append(-prijs_dam_inj * nom_inj[t] * dt_h)
@@ -3054,7 +3080,11 @@ def bereken_jaarfactuur(
     # term correct de verhogingskost (jouw formule: verhoging × toegangsvermogen).
     B['toegangsvermogen'] = cap_contract * tar_jaarpiek * prorata_factor
     # Proportioneel kWh
-    B['proportioneel'] = totaal_afname_mwh * tar_prop
+    _tou_b = _tou_lijst(tarieven)   # v1.32.0: tijdsafhankelijk (per uur van de dag) i.p.v. één kWh-tarief
+    if _tou_b:
+        B['proportioneel'] = sum(afname_kwh_per_kwartier[i] / 1000.0 * _tou_b[timestamps[i].hour] for i in range(N))
+    else:
+        B['proportioneel'] = totaal_afname_mwh * tar_prop
     # Reactief: cosφ=1 in v1 → 0
     B['reactief'] = 0.0
     # Databeheer (€/jaar) — v1.5: × prorata_factor (default 1.0 = identiek aan v1.4)
@@ -3368,7 +3398,7 @@ def lp_dispatch_day_stacked(
         # v1.6: anti-fake-volume eps op (gin + gout)
         eps_penalty = 1.0 / 1000.0
         for t in range(H):
-            prijs_afn = (prijs[t] + markup + float(contract.get('_lp_vol_afn', 0.0) or 0.0)) / 1000.0   # v1.16.0
+            prijs_afn = (prijs[t] + markup + float(contract.get('_lp_vol_afn', 0.0) or 0.0) + _tou_t(contract, t)) / 1000.0   # v1.16.0; v1.32.0: + TOU
             prijs_inj = (prijs[t] - markdown - float(contract.get('_lp_vol_inj', 0.0) or 0.0)) / 1000.0
             obj.append(prijs_afn  * gin[t]  * dt_h)
             obj.append(-prijs_inj * gout[t] * dt_h)
@@ -3793,6 +3823,13 @@ def _run_simulation_kern(inp: dict) -> dict:
         _vA, _vI = 0.0, 0.0
         log.warning(f"LP-volumekosten niet bepaald: {_e}")
     inp['contract'] = dict(inp['contract'], _lp_vol_afn=_vA, _lp_vol_inj=_vI, _lp_pv_curt=_lp_curt)
+    # v1.32.0: tijdsafhankelijk proportioneel nettarief → per kwartier van de sim-periode (uur van de timestamp)
+    _tou_l = _tou_lijst(inp.get('netbeheer', {}).get('tarieven', {}))
+    _TOU_ALL = [_tou_l[_ts.hour] for _ts in sim_timestamps] if (_tou_l and len(sim_timestamps) == N) else None
+    def _c_tou(_c, _i0, _i1):
+        return dict(_c, _lp_tou=_TOU_ALL[_i0:_i1]) if _TOU_ALL else _c
+    if _TOU_ALL:
+        log.info(f"TOU-nettarief actief: {min(_tou_l):.1f}–{max(_tou_l):.1f} €/MWh per uur")
     log.info(f"LP-volumekosten: afname +{_vA:.1f} €/MWh, injectie −{_vI:.1f} €/MWh (netkost kWh + heffingen + accijns) · afremmen in LP: {_lp_curt}")
     _pv_curt_arb_all = []   # v1.16.0
     _mt_lp_maanden = 0      # v1.26.0: maanden waarin de LP met het maximumtarief stuurde
@@ -4023,7 +4060,7 @@ def _run_simulation_kern(inp: dict) -> dict:
                     soc_start_kwh=soc_kwh,
                     batterij=batt,
                     aansluiting=inp['aansluiting'],
-                    contract=_c_mb,
+                    contract=_c_tou(_c_mb, i0, i1),
                     cyclus_kost_eur_per_kwh=cyclus_kost,
                     paper_capture_rate=paper_capture_rate,
                     pv_curtailment_allowed=pv_curt_allowed,
@@ -4103,7 +4140,7 @@ def _run_simulation_kern(inp: dict) -> dict:
                     soc_kwh,
                     batt,
                     inp['aansluiting'],
-                    inp['contract'],
+                    _c_tou(inp['contract'], i0, i1),
                     cyclus_kost,
                 )
                 nom_grid_in_all.extend(result['nom_grid_in'])
@@ -4169,7 +4206,7 @@ def _run_simulation_kern(inp: dict) -> dict:
                     soc_kwh,
                     batt,
                     inp['aansluiting'],
-                    _c_m,
+                    _c_tou(_c_m, i0, i1),
                     cyclus_kost,
                     _t_m,
                     imb_eur_mwh=None,
