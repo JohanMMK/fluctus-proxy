@@ -479,4 +479,20 @@ async function archiveerVerzonden(o) {
   }
   return res;
 }
-module.exports = { alleBijlagen, zoekBerichten, conversatieBerichten, bijlagenInfo, graphEnabled, getToken, fetchUnread, fetchRecent, getPdfAttachments, getProfielAttachments, getBody, markRead, moveToFolder, ensureFolder, moveToVerwerkt, mapBerichten, naarInbox, sendMail, createDraft, createReplyDraft, fluctusGraphEnabled, archiveerVerzonden, archiefMapId };
+// 15.551.0 (Johan 11-12): REMINDER = de recentste mail van een draad (alle mappen, ook Verzonden) opnieuw doorsturen MET de volledige ketting.
+//   zoek: tekst die in het onderwerp moet staan (bv. «EME-NOB FLX-…»). Graph /forward zet de vorige mails als citaat onder het commentaar.
+async function forwardLaatste(zoek, aan, cc, commentHtml) {
+  const mb = encodeURIComponent(_env('GRAPH_MAILBOX'));
+  const t = String(zoek || '').replace(/["\\]/g, ' ').trim(); if (t.length < 5) throw new Error('zoekterm te kort');
+  const r = await _g(`/users/${mb}/messages?$search=${encodeURIComponent('"' + t + '"')}&$select=id,subject,receivedDateTime,sentDateTime,parentFolderId,from&$top=50`);
+  if (!r.ok) throw new Error('Graph zoek: HTTP ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 200));
+  let _ax = null; try { _ax = await archiefMapId(false); } catch (e) {}
+  const lijst = ((await r.json()).value || []).filter(m => (!_ax || m.parentFolderId !== _ax) && String(m.subject || '').toLowerCase().indexOf(t.toLowerCase()) >= 0)
+    .sort((x, y) => String(y.receivedDateTime || y.sentDateTime || '').localeCompare(String(x.receivedDateTime || x.sentDateTime || '')));
+  const m = lijst[0]; if (!m) throw new Error('geen eerdere mail gevonden met «' + t + '» in het onderwerp');
+  const rec = (a) => (Array.isArray(a) ? a : [a]).filter(Boolean).map(x => ({ emailAddress: { address: String(x).trim() } }));
+  const rf = await _g(`/users/${mb}/messages/${encodeURIComponent(m.id)}/forward`, { method: 'POST', body: JSON.stringify({ comment: String(commentHtml || ''), toRecipients: rec(aan), ccRecipients: rec(cc) }) });
+  if (!rf.ok) throw new Error('Graph forward: HTTP ' + rf.status + ' ' + (await rf.text().catch(() => '')).slice(0, 200));
+  return { onderwerp: m.subject || '', van: (m.from && m.from.emailAddress && m.from.emailAddress.address) || '', datum: m.receivedDateTime || m.sentDateTime || null, ketting: lijst.length };
+}
+module.exports = { forwardLaatste, alleBijlagen, zoekBerichten, conversatieBerichten, bijlagenInfo, graphEnabled, getToken, fetchUnread, fetchRecent, getPdfAttachments, getProfielAttachments, getBody, markRead, moveToFolder, ensureFolder, moveToVerwerkt, mapBerichten, naarInbox, sendMail, createDraft, createReplyDraft, fluctusGraphEnabled, archiveerVerzonden, archiefMapId };
