@@ -64,7 +64,7 @@ const regel = (k, t, kl = GROEN) => `<div style="display:flex;gap:10px;align-ite
 const regels = (...r) => `<div style="display:flex;flex-direction:column;gap:9px;margin-top:18px">${r.join('')}</div>`;
 const U_PLAN = 'app.energie-compas.eu/apps/gemeenteplan', U_KAART = 'app.energie-compas.eu/apps/gemeentekaart · Roeselare';
 
-function beelden({ AB, qr }) {
+function beelden({ AB, qr, neutraal }) {   // v1.16.0: neutraal = zonder partnernamen (versie voor externe partners/verkopers)
   const L = [];
   const sc = (titel, tekst, ey, h1, inhoud, sch) => L.push({ titel, tekst, html: basis(`<div class="ey">${ey}</div><h1>${h1}</h1>${inhoud}`, { AB, los: sch }) });
 
@@ -131,10 +131,10 @@ function beelden({ AB, qr }) {
       ${regels(regel('kaart', 'Locatie bevestigen → projectnummer'), regel('zon', 'Zon op het dak'), regel('check', 'Wagenpark per jaar'), regel('data', 'Conclusie op één scherm'))}`, { AB, breed: 520, los: EB.gsm(AB, 'raw-02-project', [0.015, 0.008, 0.215, 0.03], { right: 150 }) }) });
 
   // 9c · v1.8.0 Naar Energie-Compas
-  L.push({ titel: 'Naar Energie-Compas', tekst: 'De conclusie toont wat je klant wint: stabiliteit op zijn aansluiting, een betere prijs per megawattuur, of goedkopere kilometers. Met één knop vraag je de afrekening op bij de boekhouder, en staat het dossier klaar in Energie-Compas, voor een ontwerp dat ECS Power, EME, Voltmaster en Elindus uitvoeren en mee exploiteren.',
+  L.push({ titel: 'Naar Energie-Compas', tekst: 'De conclusie toont wat je klant wint: stabiliteit op zijn aansluiting, een betere prijs per megawattuur, of goedkopere kilometers. Met één knop vraag je de afrekening op bij de boekhouder, en staat het dossier klaar in Energie-Compas, ' + (neutraal ? 'voor het ontwerp, de uitvoering en de exploitatie.' : 'voor een ontwerp dat ECS Power, EME, Voltmaster en Elindus uitvoeren en mee exploiteren.'),
     html: basis(`<div class="ey">Naar Energie-Compas</div><h1>Stabiliteit, <em>€ per MWh</em><br>en/of <em>km-kost</em></h1>
       ${regels(regel('check', `€ ${EB.D.mwh0} → € ${EB.D.mwh1} per MWh`), regel('check', `€ ${EB.D.km0} → € ${EB.D.km1} per 100 km`), regel('tel', 'Afrekening via de boekhouder'), regel('pijl', 'Ontwerp, implementatie en exploitatie'))}
-      <div style="font-size:12px;color:#9fb0c8;margin-top:16px;line-height:1.5">ECS Power · EME · Voltmaster · Elindus</div>`, { AB, breed: 520, los: EB.gsm(AB, 'raw-05-conclusie', [0.015, 0.095, 0.97, 0.43], { right: 150 }) }) });
+      ${neutraal ? '' : '<div style="font-size:12px;color:#9fb0c8;margin-top:16px;line-height:1.5">ECS Power · EME · Voltmaster · Elindus</div>'}`, { AB, breed: 520, los: EB.gsm(AB, 'raw-05-conclusie', [0.015, 0.095, 0.97, 0.43], { right: 150 }) }) });
 
   // 10 · Spelregels Google-gegevens (infografiek)
   const blok = (k, kop, t, kl) => `<div class="kaart" style="flex:1;border-color:${kl};padding:16px"><div style="display:flex;gap:10px;align-items:center">${ic(k, 22, kl, 2)}<span style="font-size:15.5px;font-weight:700">${kop}</span></div><div style="font-size:13px;color:#cdd6e3;margin-top:8px;line-height:1.45">${t}</div></div>`;
