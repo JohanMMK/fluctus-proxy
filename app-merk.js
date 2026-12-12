@@ -12,7 +12,7 @@
 // GET  /api/app/logo/:code.png  (publiek) → PNG
 // Opslag (privé-bucket): app-merk/<code>.json (met logo base64) · app-merk/index.json { user_id: code }
 // ============================================================================
-const VERSIE = '1.0.0';
+const VERSIE = '1.1.0';   // 1.1.0 (12-12): terugval op de partner-app (contract-merk met icoon + app_code, deps.partnerApp)
 
 module.exports = function mountAppMerk(app, deps) {
   const { resolveUser, download, upload } = deps;
@@ -24,9 +24,10 @@ module.exports = function mountAppMerk(app, deps) {
     if (!veiligeCode(code)) return null;
     const h = C.get(code); if (h && Date.now() - h.t < 300000) return h.v;
     let v = null; try { v = JSON.parse(await download(`app-merk/${code}.json`, true)); } catch (e) { v = null; }
+    if (!v && typeof deps.partnerApp === 'function') { try { v = await deps.partnerApp(code); } catch (e) { v = null; } }
     C.set(code, { t: Date.now(), v }); return v;
   }
-  const publiek = m => m ? { code: m.code, naam: m.naam, kort: m.kort, kleur: m.kleur, logo: !!m.logo_b64, ts: m.ts } : null;
+  const publiek = m => m ? { code: m.code, naam: m.naam, kort: m.kort, kleur: m.kleur, logo: !!m.logo_b64, ts: m.ts, partner: !!m.partner } : null;
   const link = code => `https://www.energie-compas.eu/app/${code}`;
 
   app.get('/api/app/merk', async (req, res) => {
