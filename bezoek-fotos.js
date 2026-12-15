@@ -9,11 +9,17 @@
 //   GET  /api/bezoek/fotos?project_id=…                                                       → { fotos: [… url (10 min)], kenplaat }
 //   POST /api/bezoek/foto/weg    { project_id, id }                                           → uit de lijst (het bestand blijft in de opslag)
 //   POST /api/bezoek/foto/lees   { project_id, id }                                           → kenplaat opnieuw lezen
+//   v1.1.0 (15-12, Johan): label «nota» — foto van een HANDGESCHREVEN NOTA wordt gelezen (Claude vision) als bezoekverslag:
+//     rec.bezoek_notas[] { foto_id, ts, door, transcriptie, verslag[], acties[], gegevens[], onzeker[] }; het verslag komt als regel in het
+//     logboek, elke actie als opvolging (rec.acties.opvolg, bron «nota-<foto>-<n>») voor wie de foto nam. Opnieuw lezen / foto weg = acties mee vervangen / weg.
+//   v1.2.0 (15-12, Johan): acties ook voor ANDEREN — de nota-lezer krijgt de collega's (zelfde bedrijf) mee en koppelt de naam op de nota
+//     aan een persoon (voor_email); anders naammatch op voor-/achternaam; geen (eenduidige) match = voor wie de foto nam, met de naam in de tekst.
+//     POST /api/bezoek/nota/actie { project_id, foto_id, nr, voor_email? | weg:true } → actie toewijzen aan een collega of schrappen.
 // ============================================================================
 'use strict';
-const VERSIE = '1.0.0';
+const VERSIE = '1.2.0';
 const LABELS = { gevel: 1, meterkast: 1, hoofdbord: 1, hoofdschakelaar: 1, voetpadkast: 1, cabine_buiten: 1, cabine_binnen: 1, transfo: 1, transfo_kenplaat: 1,
-  meetcel: 1, ls_bord: 1, dak: 1, parking: 1, trace: 1, pv_bestaand: 1, batterij_plaats: 1, overig: 1 };
+  meetcel: 1, ls_bord: 1, dak: 1, parking: 1, trace: 1, pv_bestaand: 1, batterij_plaats: 1, overig: 1, nota: 1 };
 const MAX_FOTOS = 400, MAX_BYTES = 6 * 1024 * 1024;
 
 module.exports = function (app, deps) {
@@ -55,6 +61,85 @@ module.exports = function (app, deps) {
     return uit;
   }
 
+  // ---- v1.1.0: handgeschreven nota lezen (Claude vision) → bezoekverslag + acties
+  async function vraagBeeld(base64, vraag, maxTok) {
+    const key = deps.apiKey && deps.apiKey(); if (!key) throw new Error('lezen niet beschikbaar (geen API-sleutel)');
+    let model = process.env.NOTA_MODEL || process.env.KENPLAAT_MODEL || process.env.FACTUUR_MODEL || 'claude-sonnet-5-5';
+    const roep = async (m) => {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 120000);
+      try {
+        const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ctl.signal,
+          headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+          body: JSON.stringify({ model: m, max_tokens: maxTok || 3000, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: base64 } }, { type: 'text', text: vraag }] }] }) });
+        if (!r.ok) throw new Error('Anthropic HTTP ' + r.status + ': ' + (await r.text().catch(() => '')).slice(0, 200));
+        const j = await r.json(); return (j.content || []).filter(b => b && b.type === 'text').map(b => b.text || '').join('');
+      } finally { clearTimeout(t); } };
+    let tekst;
+    try { tekst = await roep(model); }
+    catch (e) { if (/HTTP 404/.test(e.message) && deps.kiesModel) { const m2 = await deps.kiesModel(key, model); if (!m2) throw e; model = m2; tekst = await roep(model); } else throw e; }
+    return { tekst, model };
+  }
+  async function leesNota(base64, ctx, personen) {
+    const vandaag = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Brussels' });
+    const vraag = 'Dit is een foto van een HANDGESCHREVEN nota, genomen tijdens een bezoek bij een klant (energieproject: zonnepanelen, batterij, laadpalen, aansluiting LS/MS, cabine, teller/EAN, verbruik, offerte). ' +
+      (ctx ? 'Dossier: ' + ctx + '. ' : '') + 'Vandaag is ' + vandaag + '. De nota kan in het Nederlands, Frans of Engels zijn, met afkortingen. ' +
+      ((personen && personen.length) ? 'Collega\'s die een actie kunnen krijgen (naam <e-mail>): ' + personen.slice(0, 80).map(p => p.naam + ' <' + p.email + '>').join('; ') + '. ' : '') +
+      'Lees ze zorgvuldig en geef ENKEL een JSON-object terug met deze sleutels: ' +
+      'leesbaar (true/false), ' +
+      'transcriptie (de tekst zoals geschreven, regel per regel; een woord dat je niet kunt lezen schrijf je als [?] — niets verzinnen), ' +
+      'verslag (lijst van korte zinnen in het Nederlands: wat er besproken of vastgesteld is, zakelijk geformuleerd), ' +
+      'acties (lijst van objecten {tekst, wie, voor_email, datum}: enkel wat er effectief nog moet gebeuren volgens de nota; tekst = korte opdracht in het Nederlands die begint met een werkwoord; ' +
+      'wie = naam of rol als die op de nota staat, anders null; voor_email = het e-mailadres uit de lijst collega\'s als «wie» duidelijk die collega is (ook bij enkel een voornaam of initialen die maar bij één collega passen), anders null; datum = JJJJ-MM-DD als er een datum of termijn staat (reken «volgende week», «tegen vrijdag» om vanaf vandaag), anders null), ' +
+      'gegevens (lijst van objecten {veld, waarde} met harde gegevens van de nota: vermogens in kWp/kVA/kW, verbruik in kWh/MWh, EAN, aantallen, bedragen, namen en telefoonnummers van contactpersonen), ' +
+      'onzeker (lijst van korte opmerkingen over wat twijfelachtig gelezen is). ' +
+      'Schrijf het verslag en de acties niet ruimer dan wat er op de nota staat.';
+    const { tekst, model } = await vraagBeeld(base64, vraag, 4000);
+    const m = String(tekst || '').match(/\{[\s\S]*\}/); if (!m) return { leesbaar: false, verslag: [], acties: [], gegevens: [], onzeker: ['geen tekst gevonden op de foto'], transcriptie: '', model };
+    let o; try { o = JSON.parse(m[0]); } catch (e) { return { leesbaar: false, verslag: [], acties: [], gegevens: [], onzeker: ['antwoord niet leesbaar'], transcriptie: '', model }; }
+    const str = (x, n) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, n);
+    const datum = x => (/^\d{4}-\d{2}-\d{2}$/.test(String(x || '')) ? String(x) : null);
+    return {
+      leesbaar: o.leesbaar !== false,
+      transcriptie: String(o.transcriptie == null ? '' : (Array.isArray(o.transcriptie) ? o.transcriptie.join('\n') : o.transcriptie)).slice(0, 6000),
+      verslag: (Array.isArray(o.verslag) ? o.verslag : (o.verslag ? [o.verslag] : [])).map(x => str(x, 400)).filter(Boolean).slice(0, 30),
+      acties: (Array.isArray(o.acties) ? o.acties : []).map(a => (a && typeof a === 'object') ? { tekst: str(a.tekst, 300), wie: a.wie ? str(a.wie, 80) : null, voor_email: a.voor_email ? str(a.voor_email, 120).toLowerCase() : null, datum: datum(a.datum) } : { tekst: str(a, 300), wie: null, voor_email: null, datum: null }).filter(a => a.tekst).slice(0, 20),
+      gegevens: (Array.isArray(o.gegevens) ? o.gegevens : []).map(g => g && typeof g === 'object' ? { veld: str(g.veld, 80), waarde: str(g.waarde, 200) } : null).filter(g => g && g.veld && g.waarde).slice(0, 40),
+      onzeker: (Array.isArray(o.onzeker) ? o.onzeker : (o.onzeker ? [o.onzeker] : [])).map(x => str(x, 200)).filter(Boolean).slice(0, 12),
+      model };
+  }
+  // verslag + acties van één nota-foto in het dossier zetten (vervangt een vorige lezing van dezelfde foto)
+  function voorVan(a, personen, ik) {
+    const P = Array.isArray(personen) ? personen : [];
+    if (a.voor_email) { const p = P.find(x => x.email === a.voor_email); if (p) return { email: p.email, naam: p.naam, via: 'nota' }; }
+    const w = String(a.wie || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z ]/g, ' ').trim(); if (!w) return ik;
+    const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean);
+    const woorden = w.split(/\s+/).filter(x => x.length >= 3);
+    const hits = P.filter(p => { const nm = norm(p.naam).concat(norm(String(p.email).split('@')[0].replace(/[._-]/g, ' '))); return woorden.length && woorden.every(x => nm.includes(x)); });
+    return hits.length === 1 ? { email: hits[0].email, naam: hits[0].naam, via: 'naam' } : ik;
+  }
+  function notaInDossier(rec, f, n, u, herlees, personen) {
+    const wie = { naam: (deps.actieWie && deps.actieWie(u)) || String(u.email || '') || 'bezoek', mail: String(u.email || '').toLowerCase() || null, bron: 'bezoek-nota' };
+    const pre = 'nota-' + f.id + '-';
+    const A = rec.acties = (rec.acties && typeof rec.acties === 'object') ? rec.acties : {};
+    if (Array.isArray(A.opvolg)) A.opvolg = A.opvolg.filter(x => !(x && String(x.bron || '').startsWith(pre)));
+    const item = Object.assign({ foto_id: f.id, ts: Date.now(), door: wie.mail, door_naam: wie.naam }, n);
+    rec.bezoek_notas = (Array.isArray(rec.bezoek_notas) ? rec.bezoek_notas : []).filter(x => x && x.foto_id !== f.id).concat([item]).slice(-100);
+    if (n.verslag.length && deps.lbNoteer) deps.lbNoteer(rec, '📝 Bezoekverslag (nota' + (herlees ? ', opnieuw gelezen' : '') + '): ' + n.verslag.join(' · '), wie);
+    if (deps.lbOpvolg) {
+      const ik = wie.mail ? { email: wie.mail, naam: wie.naam, via: 'fotograaf' } : null, dflt = deps.lbVandaag ? deps.lbVandaag(3) : null;
+      n.acties.forEach((a, i) => { const v = voorVan(a, personen, ik); a.voor = v; a.nr = i + 1;
+        const naamInTekst = a.wie && !(v && v.via !== 'fotograaf');   // naam enkel in de tekst als ze niet aan een collega gekoppeld is
+        deps.lbOpvolg(rec, { tekst: '📝 ' + a.tekst + (naamInTekst ? ' (' + a.wie + ')' : ''), voor: v ? { email: v.email, naam: v.naam } : null, datum: a.datum || dflt, bron: pre + (i + 1) }, wie); });
+    }
+    return item;
+  }
+  function notaWeg(rec, fotoId) {
+    const pre = 'nota-' + fotoId + '-', A = rec.acties;
+    if (A && Array.isArray(A.opvolg)) A.opvolg = A.opvolg.filter(x => !(x && String(x.bron || '').startsWith(pre)));
+    if (Array.isArray(rec.bezoek_notas)) rec.bezoek_notas = rec.bezoek_notas.filter(x => x && x.foto_id !== fotoId);
+  }
+  const ctxVan = rec => String((rec && (rec.bedrijf || rec.naam || (rec.klant && rec.klant.naam))) || '').slice(0, 80);
+
   app.post('/api/bezoek/foto', async (req, res) => {
     try {
       const u = await deps.resolveUser(req); if (!u) return res.status(401).json({ ok: false, error: 'niet ingelogd' });
@@ -75,9 +160,14 @@ module.exports = function (app, deps) {
         // de beste lezing blijft staan: een nieuwe, leesbare lezing vervangt; een onleesbare vervangt geen leesbare
         if (!rec.transfo_kenplaat || kp.leesbaar || !rec.transfo_kenplaat.leesbaar) rec.transfo_kenplaat = kp;
       }
+      let nota = null;
+      if (label === 'nota') {
+        try { const P = deps.personen ? await deps.personen(u) : []; nota = notaInDossier(rec, f, await leesNota(data, ctxVan(rec), P), u, false, P); }
+        catch (e) { console.warn('[bezoek-fotos] nota lezen:', e.message); nota = { foto_id: f.id, leesbaar: false, verslag: [], acties: [], gegevens: [], onzeker: ['lezen mislukt: ' + e.message.slice(0, 120)], fout: true }; }
+      }
       deps.leadOpslaan(token, rec);
-      console.log(`[bezoek-fotos] ${b.project_id} ${label} ${Math.round(f.bytes / 1024)} kB` + (kp ? ` · kenplaat uk ${kp.kortsluitspanning_pct} % · ${kp.vermogen_kva} kVA` : ''));
-      res.json({ ok: true, versie: VERSIE, foto: await metUrl(f), kenplaat: kp ? rec.transfo_kenplaat : undefined });
+      console.log(`[bezoek-fotos] ${b.project_id} ${label} ${Math.round(f.bytes / 1024)} kB` + (kp ? ` · kenplaat uk ${kp.kortsluitspanning_pct} % · ${kp.vermogen_kva} kVA` : '') + (nota ? ` · nota ${nota.verslag.length} punten, ${nota.acties.length} acties` : ''));
+      res.json({ ok: true, versie: VERSIE, foto: await metUrl(f), kenplaat: kp ? rec.transfo_kenplaat : undefined, nota: nota || undefined });
     } catch (e) { fout(res, e, 'foto'); }
   });
 
@@ -87,7 +177,8 @@ module.exports = function (app, deps) {
       const { rec } = await deps.bzRec(u, req.query.project_id);
       const L = Array.isArray(rec.fotos) ? rec.fotos.filter(f => !f.weg) : [];
       res.set('Cache-Control', 'no-store');
-      res.json({ ok: true, versie: VERSIE, fotos: await Promise.all(L.map(metUrl)), kenplaat: rec.transfo_kenplaat || null });
+      res.json({ ok: true, versie: VERSIE, fotos: await Promise.all(L.map(metUrl)), kenplaat: rec.transfo_kenplaat || null, notas: Array.isArray(rec.bezoek_notas) ? rec.bezoek_notas : [],
+        personen: (L.some(f => f.label === 'nota') && deps.personen) ? (await deps.personen(u)).map(p => ({ email: p.email, naam: p.naam })) : [] });
     } catch (e) { fout(res, e, 'fotos'); }
   });
 
@@ -97,6 +188,7 @@ module.exports = function (app, deps) {
       const b = req.body || {}, { token, rec } = await deps.bzRec(u, b.project_id);
       const f = (rec.fotos || []).find(x => x.id === b.id); if (!f) throw Object.assign(new Error('Foto niet gevonden.'), { status: 404 });
       f.weg = Date.now(); if (rec.transfo_kenplaat && rec.transfo_kenplaat.foto_id === f.id) rec.transfo_kenplaat = null;
+      if (f.label === 'nota') notaWeg(rec, f.id);   // v1.1.0: acties van die nota mee weg (het logboekregeltje blijft als historiek)
       deps.leadOpslaan(token, rec); res.json({ ok: true });
     } catch (e) { fout(res, e, 'foto/weg'); }
   });
@@ -107,9 +199,34 @@ module.exports = function (app, deps) {
       if (teVeel('lees' + String(u.id || ''), 10, 600000)) return res.status(429).json({ ok: false, error: 'Even geduld.' });
       const b = req.body || {}, { token, rec } = await deps.bzRec(u, b.project_id);
       const f = (rec.fotos || []).find(x => x.id === b.id && !x.weg); if (!f) throw Object.assign(new Error('Foto niet gevonden.'), { status: 404 });
-      const bin = await deps.downloadBin(f.pad); const kp = await leesKenplaat(bin.toString('base64')); kp.foto_id = f.id; kp.ts = Date.now();
+      const bin = await deps.downloadBin(f.pad);
+      if (f.label === 'nota') { const P = deps.personen ? await deps.personen(u) : []; const nota = notaInDossier(rec, f, await leesNota(bin.toString('base64'), ctxVan(rec), P), u, true, P); deps.leadOpslaan(token, rec); return res.json({ ok: true, nota }); }   // v1.1.0
+      const kp = await leesKenplaat(bin.toString('base64')); kp.foto_id = f.id; kp.ts = Date.now();
       rec.transfo_kenplaat = kp; deps.leadOpslaan(token, rec); res.json({ ok: true, kenplaat: kp });
     } catch (e) { fout(res, e, 'foto/lees'); }
+  });
+  // v1.2.0: één actie van een nota toewijzen aan een collega of schrappen
+  app.post('/api/bezoek/nota/actie', async (req, res) => {
+    try {
+      const u = await deps.resolveUser(req); if (!u) return res.status(401).json({ ok: false, error: 'niet ingelogd' });
+      const b = req.body || {}, { token, rec } = await deps.bzRec(u, b.project_id);
+      const n = (rec.bezoek_notas || []).find(x => x && x.foto_id === b.foto_id); const nr = +b.nr;
+      const a = n && (n.acties || []).find(x => x && x.nr === nr); if (!a) throw Object.assign(new Error('Actie niet gevonden.'), { status: 404 });
+      const bron = 'nota-' + n.foto_id + '-' + nr, A = rec.acties = (rec.acties && typeof rec.acties === 'object') ? rec.acties : {}; A.opvolg = Array.isArray(A.opvolg) ? A.opvolg : [];
+      const o = A.opvolg.find(x => x && x.bron === bron);
+      const wie = { naam: (deps.actieWie && deps.actieWie(u)) || String(u.email || ''), mail: String(u.email || '').toLowerCase() || null, bron: 'bezoek-nota' };
+      if (b.weg) {
+        A.opvolg = A.opvolg.filter(x => x !== o); a.weg = Date.now();
+        if (deps.lbNoteer) deps.lbNoteer(rec, '📝 Actie uit nota geschrapt: ' + a.tekst, wie);
+      } else {
+        const em = String(b.voor_email || '').trim().toLowerCase(), P = deps.personen ? await deps.personen(u) : [];
+        const p = P.find(x => x.email === em); if (!p) throw Object.assign(new Error('Die persoon kan van u geen actie krijgen (enkel collega\'s van hetzelfde bedrijf).'), { status: 403 });
+        a.voor = { email: p.email, naam: p.naam, via: 'manueel' };
+        if (o) { o.voor = { email: p.email, naam: p.naam }; if (a.wie && o.tekst.endsWith(' (' + a.wie + ')')) o.tekst = o.tekst.slice(0, -(a.wie.length + 3)); }
+        else if (deps.lbOpvolg && !a.weg) deps.lbOpvolg(rec, { tekst: '📝 ' + a.tekst, voor: { email: p.email, naam: p.naam }, datum: a.datum || (deps.lbVandaag ? deps.lbVandaag(3) : null), bron }, wie);
+      }
+      deps.leadOpslaan(token, rec); res.json({ ok: true, nota: n });
+    } catch (e) { fout(res, e, 'nota/actie'); }
   });
   console.log('[bezoek-fotos] v' + VERSIE + ' gemount');
 };
