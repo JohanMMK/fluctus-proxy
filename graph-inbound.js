@@ -512,6 +512,24 @@ async function ecsLeesTest(mailbox) {
   const m = (j && j.value && j.value[0]) || null;
   return { ok: true, status: r.status, laatste: m ? { onderwerp: m.subject || '', ontvangen: m.receivedDateTime || null } : null };
 }
+// 15.585.0 (Johan 15-12): mails LEZEN in een ECS-mailbox (enkel binnen de RBAC-scope: dossiers@ en johan.konings@) — lijst + één bericht
+async function ecsMailLijst(mailbox, opts) {
+  opts = opts || {}; const mb = encodeURIComponent(String(mailbox || ecsMailbox()));
+  const q = ['$top=' + Math.min(50, Math.max(1, +opts.top || 25)), '$orderby=receivedDateTime desc', '$select=id,subject,from,receivedDateTime,bodyPreview,hasAttachments'];
+  const f = []; if (opts.van) f.push(`from/emailAddress/address eq '${String(opts.van).replace(/'/g, "''")}'`); if (opts.sinds) f.push(`receivedDateTime ge ${new Date(opts.sinds).toISOString()}`);
+  if (f.length) { q.splice(1, 1); q.push('$filter=' + encodeURIComponent(f.join(' and '))); }   // $filter + $orderby = InefficientFilter → sorteren in code
+  const r = await _g(`/users/${mb}/messages?` + q.join('&'), { method: 'GET' }, 'ecs'); const t = await r.text().catch(() => ''); let j = null; try { j = JSON.parse(t); } catch (e) {}
+  if (!r.ok) throw new Error('Graph ECS lijst: HTTP ' + r.status + ' ' + ((j && j.error && (j.error.code + ': ' + j.error.message)) || t).slice(0, 300));
+  return (j.value || []).sort((a, b) => String(b.receivedDateTime || '').localeCompare(String(a.receivedDateTime || ''))).map(m => ({ id: m.id, onderwerp: m.subject || '', van: (m.from && m.from.emailAddress && m.from.emailAddress.address) || '', van_naam: (m.from && m.from.emailAddress && m.from.emailAddress.name) || '', ontvangen: m.receivedDateTime, voorproef: m.bodyPreview || '', bijlagen: !!m.hasAttachments }));
+}
+async function ecsMailLees(mailbox, id) {
+  const mb = encodeURIComponent(String(mailbox || ecsMailbox()));
+  const r = await _g(`/users/${mb}/messages/${encodeURIComponent(id)}?$select=id,subject,from,toRecipients,ccRecipients,receivedDateTime,body,hasAttachments`, { method: 'GET', headers: { Prefer: 'outlook.body-content-type="text"' } }, 'ecs');
+  const t = await r.text().catch(() => ''); let j = null; try { j = JSON.parse(t); } catch (e) {}
+  if (!r.ok) throw new Error('Graph ECS lees: HTTP ' + r.status + ' ' + ((j && j.error && (j.error.code + ': ' + j.error.message)) || t).slice(0, 300));
+  const adr = L => (L || []).map(x => x && x.emailAddress && x.emailAddress.address).filter(Boolean);
+  return { id: j.id, onderwerp: j.subject || '', van: (j.from && j.from.emailAddress && j.from.emailAddress.address) || '', aan: adr(j.toRecipients), cc: adr(j.ccRecipients), ontvangen: j.receivedDateTime, tekst: String((j.body && j.body.content) || '').slice(0, 30000), bijlagen: !!j.hasAttachments };
+}
 async function ecsSendMail(to, subject, htmlContent, opts) {
   const mbAdr = (opts && opts.vanMailbox) || ecsMailbox(); if (!mbAdr) throw new Error('ECS_GRAPH_MAILBOX ontbreekt');
   const mb = encodeURIComponent(mbAdr);
@@ -539,4 +557,4 @@ async function ecsSendMail(to, subject, htmlContent, opts) {
   if (!r.ok) { const t = await r.text().catch(() => ''); let d = t; try { const j = JSON.parse(t); d = j.error ? (j.error.code + ': ' + j.error.message) : t; } catch (e) {} throw new Error('Graph ECS sendMail: HTTP ' + r.status + ' ' + String(d).slice(0, 300)); }
   return { ok: true, van: mbAdr };
 }
-module.exports = { forwardLaatste, alleBijlagen, zoekBerichten, conversatieBerichten, bijlagenInfo, graphEnabled, getToken, fetchUnread, fetchRecent, getPdfAttachments, getProfielAttachments, getBody, markRead, moveToFolder, ensureFolder, moveToVerwerkt, mapBerichten, naarInbox, sendMail, createDraft, createReplyDraft, fluctusGraphEnabled, archiveerVerzonden, archiefMapId, ecsGraphEnabled, ecsMailbox, ecsLeesTest, ecsSendMail };
+module.exports = { forwardLaatste, alleBijlagen, zoekBerichten, conversatieBerichten, bijlagenInfo, graphEnabled, getToken, fetchUnread, fetchRecent, getPdfAttachments, getProfielAttachments, getBody, markRead, moveToFolder, ensureFolder, moveToVerwerkt, mapBerichten, naarInbox, sendMail, createDraft, createReplyDraft, fluctusGraphEnabled, archiveerVerzonden, archiefMapId, ecsGraphEnabled, ecsMailbox, ecsLeesTest, ecsSendMail, ecsMailLijst, ecsMailLees };

@@ -222,7 +222,7 @@ module.exports = function (app, deps) {
         const em = String(b.voor_email || '').trim().toLowerCase(), P = deps.personen ? await deps.personen(u) : [];
         const p = P.find(x => x.email === em); if (!p) throw Object.assign(new Error('Die persoon kan van u geen actie krijgen (enkel collega\'s van hetzelfde bedrijf).'), { status: 403 });
         a.voor = { email: p.email, naam: p.naam, via: 'manueel' };
-        if (o) { o.voor = { email: p.email, naam: p.naam }; if (a.wie && o.tekst.endsWith(' (' + a.wie + ')')) o.tekst = o.tekst.slice(0, -(a.wie.length + 3)); }
+        if (o) { if (!o.voor || o.voor.email !== p.email) delete o.gezien; o.voor = { email: p.email, naam: p.naam }; if (a.wie && o.tekst.endsWith(' (' + a.wie + ')')) o.tekst = o.tekst.slice(0, -(a.wie.length + 3)); }
         else if (deps.lbOpvolg && !a.weg) deps.lbOpvolg(rec, { tekst: '📝 ' + a.tekst, voor: { email: p.email, naam: p.naam }, datum: a.datum || (deps.lbVandaag ? deps.lbVandaag(3) : null), bron }, wie);
       }
       deps.leadOpslaan(token, rec); res.json({ ok: true, nota: n });
