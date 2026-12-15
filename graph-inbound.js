@@ -500,6 +500,7 @@ async function forwardLaatste(zoek, aan, cc, commentHtml) {
 }
 // v15.579.0 (Johan 15-12): ECS-POWER via Graph — mailbox ECS_GRAPH_MAILBOX (dossiers@ecs-power.be), profiel 'ecs'.
 //   Rechten via Exchange Online RBAC for Applications (scope: dossiers@ en johan.konings@ecs-power.be).
+const ecsHdt = require('./ecs-handtekening');
 function ecsGraphEnabled() { const c = _creds('ecs'); return !!(c.tenant && c.clientId && c.secret && _env('ECS_GRAPH_MAILBOX')); }
 function ecsMailbox() { return String(_env('ECS_GRAPH_MAILBOX') || '').trim(); }
 async function ecsLeesTest(mailbox) {
@@ -517,11 +518,23 @@ async function ecsSendMail(to, subject, htmlContent, opts) {
   subject = _geenEuroSymbool(subject); htmlContent = _geenEuroSymbool(htmlContent);
   const rec = a => (Array.isArray(a) ? a : (a ? [a] : [])).filter(Boolean).map(x => ({ emailAddress: { address: String(x) } }));
   const lijst = rec(to); if (!lijst.length) throw new Error('ecsSendMail: geen geldige ontvanger');
-  const ascii = _htmlNaarAscii(String(htmlContent || ''));
+  // 15.580.0 (Johan 15-12): standaard de ECS-handtekening (logo inline via cid, geen externe URL). opts.handtekening:false = zonder.
+  //   opts.taal 'nl'|'fr'|'en' (taal van het dossier). Altijd «Team ECS-POWER» — geen naam of gsm (dossiers@ = het team).
+  const metHdt = !(opts && opts.handtekening === false);
+  let body = String(htmlContent || '');
+  if (metHdt) {
+    const hdt = ecsHdt.ecsHandtekeningHtml({ taal: opts && opts.taal, mailbox: mbAdr });
+    body = /<\/body>/i.test(body) ? body.replace(/<\/body>/i, hdt + '</body>') : body + hdt;
+  }
+  const ascii = _htmlNaarAscii(body);
   const html = /^\s*<(!doctype|html)[\s>]/i.test(ascii) ? ascii : `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>${ascii}</body></html>`;
   const message = { subject: String(subject || ''), body: { contentType: 'HTML', content: html }, toRecipients: lijst };
   if (opts && opts.cc) message.ccRecipients = rec(opts.cc);
   if (opts && opts.bcc) message.bccRecipients = rec(opts.bcc);
+  const bijl = [];
+  if (metHdt) bijl.push(ecsHdt.ecsHandtekeningBijlage());
+  if (opts && Array.isArray(opts.bijlagen)) opts.bijlagen.filter(a => a && a.contentBytes).forEach(a => bijl.push({ '@odata.type': '#microsoft.graph.fileAttachment', name: String(a.name || 'bijlage.pdf'), contentType: String(a.contentType || 'application/pdf'), contentBytes: String(a.contentBytes) }));
+  if (bijl.length) message.attachments = bijl;
   const r = await _g(`/users/${mb}/sendMail`, { method: 'POST', body: JSON.stringify({ message, saveToSentItems: true }) }, 'ecs');
   if (!r.ok) { const t = await r.text().catch(() => ''); let d = t; try { const j = JSON.parse(t); d = j.error ? (j.error.code + ': ' + j.error.message) : t; } catch (e) {} throw new Error('Graph ECS sendMail: HTTP ' + r.status + ' ' + String(d).slice(0, 300)); }
   return { ok: true, van: mbAdr };
