@@ -530,6 +530,25 @@ async function ecsMailLees(mailbox, id) {
   const adr = L => (L || []).map(x => x && x.emailAddress && x.emailAddress.address).filter(Boolean);
   return { id: j.id, onderwerp: j.subject || '', van: (j.from && j.from.emailAddress && j.from.emailAddress.address) || '', aan: adr(j.toRecipients), cc: adr(j.ccRecipients), ontvangen: j.receivedDateTime, tekst: String((j.body && j.body.content) || '').slice(0, 30000), bijlagen: !!j.hasAttachments };
 }
+async function _ecsStuurMetBijlagen(mb, mbAdr, message, bijl) {
+  const fout = async (r, wat) => { const t = await r.text().catch(() => ''); let d = t; try { const j = JSON.parse(t); d = j.error ? (j.error.code + ': ' + j.error.message) : t; } catch (e) {} return new Error('Graph ECS ' + wat + ': HTTP ' + r.status + ' ' + String(d).slice(0, 300)); };
+  const r1 = await _g(`/users/${mb}/messages`, { method: 'POST', body: JSON.stringify(message) }, 'ecs'); if (!r1.ok) throw await fout(r1, 'concept');
+  const id = (await r1.json()).id, idE = encodeURIComponent(id);
+  try {
+    for (const a of bijl) {
+      const buf = Buffer.from(a.contentBytes, 'base64');
+      if (buf.length < 2.8 * 1024 * 1024) { const ra = await _g(`/users/${mb}/messages/${idE}/attachments`, { method: 'POST', body: JSON.stringify(a) }, 'ecs'); if (!ra.ok) throw await fout(ra, 'bijlage ' + a.name); continue; }
+      const rs = await _g(`/users/${mb}/messages/${idE}/attachments/createUploadSession`, { method: 'POST', body: JSON.stringify({ AttachmentItem: { attachmentType: 'file', name: a.name, size: buf.length, contentType: a.contentType } }) }, 'ecs');
+      if (!rs.ok) throw await fout(rs, 'upload-sessie ' + a.name);
+      const url = (await rs.json()).uploadUrl, STUK = 320 * 1024 * 10;   // 3,2 MB, veelvoud van 320 KiB
+      for (let o = 0; o < buf.length; o += STUK) { const deel = buf.subarray(o, Math.min(buf.length, o + STUK));
+        const rp = await fetch(url, { method: 'PUT', headers: { 'Content-Length': String(deel.length), 'Content-Range': `bytes ${o}-${o + deel.length - 1}/${buf.length}`, 'Content-Type': 'application/octet-stream' }, body: deel });
+        if (!rp.ok && rp.status !== 200 && rp.status !== 201 && rp.status !== 202) throw await fout(rp, 'upload ' + a.name); }
+    }
+    const rz = await _g(`/users/${mb}/messages/${idE}/send`, { method: 'POST' }, 'ecs'); if (!rz.ok) throw await fout(rz, 'versturen');
+  } catch (e) { try { await _g(`/users/${mb}/messages/${idE}`, { method: 'DELETE' }, 'ecs'); } catch (e2) {} throw e; }
+  return { ok: true, van: mbAdr, bijlagen: bijl.length };
+}
 async function ecsSendMail(to, subject, htmlContent, opts) {
   const mbAdr = (opts && opts.vanMailbox) || ecsMailbox(); if (!mbAdr) throw new Error('ECS_GRAPH_MAILBOX ontbreekt');
   const mb = encodeURIComponent(mbAdr);
@@ -551,7 +570,9 @@ async function ecsSendMail(to, subject, htmlContent, opts) {
   if (opts && opts.bcc) message.bccRecipients = rec(opts.bcc);
   const bijl = [];
   if (metHdt) bijl.push(ecsHdt.ecsHandtekeningBijlage());
-  if (opts && Array.isArray(opts.bijlagen)) opts.bijlagen.filter(a => a && a.contentBytes).forEach(a => bijl.push({ '@odata.type': '#microsoft.graph.fileAttachment', name: String(a.name || 'bijlage.pdf'), contentType: String(a.contentType || 'application/pdf'), contentBytes: String(a.contentBytes) }));
+  const extra = (opts && Array.isArray(opts.bijlagen)) ? opts.bijlagen.filter(a => a && a.contentBytes).map(a => ({ '@odata.type': '#microsoft.graph.fileAttachment', name: String(a.name || 'bijlage.pdf'), contentType: String(a.contentType || 'application/pdf'), contentBytes: String(a.contentBytes) })) : [];
+  // 15.586.0 (Johan 15-12): bijlagen (rapporten) → concept + bijlagen + versturen (sendMail in één keer gaat maar tot ± 3 MB; grote bestanden via een upload-sessie)
+  if (extra.length) return _ecsStuurMetBijlagen(mb, mbAdr, message, bijl.concat(extra));
   if (bijl.length) message.attachments = bijl;
   const r = await _g(`/users/${mb}/sendMail`, { method: 'POST', body: JSON.stringify({ message, saveToSentItems: true }) }, 'ecs');
   if (!r.ok) { const t = await r.text().catch(() => ''); let d = t; try { const j = JSON.parse(t); d = j.error ? (j.error.code + ': ' + j.error.message) : t; } catch (e) {} throw new Error('Graph ECS sendMail: HTTP ' + r.status + ' ' + String(d).slice(0, 300)); }
