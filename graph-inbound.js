@@ -19,6 +19,9 @@ function graphEnabled() {
 //   in johan@fluctus.net te zetten (tijdlog-digest, concept-mail met rapport). ENV: TIJDLOG_GRAPH_TENANT_ID / _CLIENT_ID /
 //   _CLIENT_SECRET (alias FLUCTUS_GRAPH_*). Zonder die ENV blijft alles op het hoofdprofiel (GRAPH_*).
 function _creds(profiel) {
+  if (profiel === 'ecs') {   // v15.579.0 (Johan 15-12): derde profiel 'ecs' — app «ECS-Mail-Integration» in de tenant van ECS-POWER (dossiers@ecs-power.be)
+    return { tenant: _env('ECS_GRAPH_TENANT_ID'), clientId: _env('ECS_GRAPH_CLIENT_ID'), secret: _env('ECS_GRAPH_CLIENT_SECRET'), pre: 'ECS_GRAPH_' };
+  }
   if (profiel === 'fluctus') {
     const p = (k) => _env('TIJDLOG_GRAPH_' + k) || _env('FLUCTUS_GRAPH_' + k);
     return { tenant: p('TENANT_ID'), clientId: p('CLIENT_ID'), secret: p('CLIENT_SECRET'), pre: 'TIJDLOG_GRAPH_' };
@@ -28,7 +31,7 @@ function _creds(profiel) {
 function fluctusGraphEnabled() { const c = _creds('fluctus'); return !!(c.tenant && c.clientId && c.secret); }
 const _toks = {};
 async function getToken(profiel) {
-  const prof = profiel === 'fluctus' ? 'fluctus' : 'main';
+  const prof = (profiel === 'fluctus' || profiel === 'ecs') ? profiel : 'main';
   const _tok = _toks[prof] || { value: null, exp: 0 };
   if (_tok.value && Date.now() < _tok.exp - 60000) return _tok.value;
   const c = _creds(prof), tenant = c.tenant, clientId = c.clientId, secret = c.secret;
@@ -495,4 +498,32 @@ async function forwardLaatste(zoek, aan, cc, commentHtml) {
   if (!rf.ok) throw new Error('Graph forward: HTTP ' + rf.status + ' ' + (await rf.text().catch(() => '')).slice(0, 200));
   return { onderwerp: m.subject || '', van: (m.from && m.from.emailAddress && m.from.emailAddress.address) || '', datum: m.receivedDateTime || m.sentDateTime || null, ketting: lijst.length };
 }
-module.exports = { forwardLaatste, alleBijlagen, zoekBerichten, conversatieBerichten, bijlagenInfo, graphEnabled, getToken, fetchUnread, fetchRecent, getPdfAttachments, getProfielAttachments, getBody, markRead, moveToFolder, ensureFolder, moveToVerwerkt, mapBerichten, naarInbox, sendMail, createDraft, createReplyDraft, fluctusGraphEnabled, archiveerVerzonden, archiefMapId };
+// v15.579.0 (Johan 15-12): ECS-POWER via Graph — mailbox ECS_GRAPH_MAILBOX (dossiers@ecs-power.be), profiel 'ecs'.
+//   Rechten via Exchange Online RBAC for Applications (scope: dossiers@ en johan.konings@ecs-power.be).
+function ecsGraphEnabled() { const c = _creds('ecs'); return !!(c.tenant && c.clientId && c.secret && _env('ECS_GRAPH_MAILBOX')); }
+function ecsMailbox() { return String(_env('ECS_GRAPH_MAILBOX') || '').trim(); }
+async function ecsLeesTest(mailbox) {
+  const mb = encodeURIComponent(String(mailbox || ecsMailbox()));
+  const r = await _g(`/users/${mb}/mailFolders/inbox/messages?$top=1&$select=id,subject,receivedDateTime`, { method: 'GET' }, 'ecs');
+  const t = await r.text().catch(() => '');
+  let j = null; try { j = JSON.parse(t); } catch (e) {}
+  if (!r.ok) return { ok: false, status: r.status, fout: ((j && j.error && (j.error.code + ': ' + j.error.message)) || t).slice(0, 300) };
+  const m = (j && j.value && j.value[0]) || null;
+  return { ok: true, status: r.status, laatste: m ? { onderwerp: m.subject || '', ontvangen: m.receivedDateTime || null } : null };
+}
+async function ecsSendMail(to, subject, htmlContent, opts) {
+  const mbAdr = (opts && opts.vanMailbox) || ecsMailbox(); if (!mbAdr) throw new Error('ECS_GRAPH_MAILBOX ontbreekt');
+  const mb = encodeURIComponent(mbAdr);
+  subject = _geenEuroSymbool(subject); htmlContent = _geenEuroSymbool(htmlContent);
+  const rec = a => (Array.isArray(a) ? a : (a ? [a] : [])).filter(Boolean).map(x => ({ emailAddress: { address: String(x) } }));
+  const lijst = rec(to); if (!lijst.length) throw new Error('ecsSendMail: geen geldige ontvanger');
+  const ascii = _htmlNaarAscii(String(htmlContent || ''));
+  const html = /^\s*<(!doctype|html)[\s>]/i.test(ascii) ? ascii : `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>${ascii}</body></html>`;
+  const message = { subject: String(subject || ''), body: { contentType: 'HTML', content: html }, toRecipients: lijst };
+  if (opts && opts.cc) message.ccRecipients = rec(opts.cc);
+  if (opts && opts.bcc) message.bccRecipients = rec(opts.bcc);
+  const r = await _g(`/users/${mb}/sendMail`, { method: 'POST', body: JSON.stringify({ message, saveToSentItems: true }) }, 'ecs');
+  if (!r.ok) { const t = await r.text().catch(() => ''); let d = t; try { const j = JSON.parse(t); d = j.error ? (j.error.code + ': ' + j.error.message) : t; } catch (e) {} throw new Error('Graph ECS sendMail: HTTP ' + r.status + ' ' + String(d).slice(0, 300)); }
+  return { ok: true, van: mbAdr };
+}
+module.exports = { forwardLaatste, alleBijlagen, zoekBerichten, conversatieBerichten, bijlagenInfo, graphEnabled, getToken, fetchUnread, fetchRecent, getPdfAttachments, getProfielAttachments, getBody, markRead, moveToFolder, ensureFolder, moveToVerwerkt, mapBerichten, naarInbox, sendMail, createDraft, createReplyDraft, fluctusGraphEnabled, archiveerVerzonden, archiefMapId, ecsGraphEnabled, ecsMailbox, ecsLeesTest, ecsSendMail };
