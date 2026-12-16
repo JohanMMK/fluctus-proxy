@@ -21,13 +21,39 @@
   "transport_marktintegratie_eur_mwh": 0.0,
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 0.0,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "energiefonds_eur_jaar": 2305.32,
-  "accijns_basis_eur_mwh": 0.0
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "energiefonds_eur_jaar": 2426.64,
+  "accijns_basis_eur_mwh": 0.0,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "Antwerpen|LS": {
   "_bron": "https://assets.vlaamsenutsregulator.be/2026-11/Fluvius%20Antwerpen%20elektriciteit%202027.pdf",
@@ -52,13 +78,39 @@
   "transport_marktintegratie_eur_mwh": 0.0,
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 0.0,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "energiefonds_eur_jaar": 120.84,
-  "accijns_basis_eur_mwh": 1.9261
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "energiefonds_eur_jaar": 127.32,
+  "accijns_basis_eur_mwh": 0.0,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "Halle-Vilv.|MS": {
   "_bron": "https://assets.vlaamsenutsregulator.be/2026-11/Fluvius%20Halle-Vilvoorde%20elektriciteit%202027.pdf",
@@ -82,13 +134,39 @@
   "transport_marktintegratie_eur_mwh": 0.0,
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 0.0,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "energiefonds_eur_jaar": 2305.32,
-  "accijns_basis_eur_mwh": 0.0
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "energiefonds_eur_jaar": 2426.64,
+  "accijns_basis_eur_mwh": 0.0,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "Halle-Vilv.|LS": {
   "_bron": "https://assets.vlaamsenutsregulator.be/2026-11/Fluvius%20Halle-Vilvoorde%20elektriciteit%202027.pdf",
@@ -113,13 +191,39 @@
   "transport_marktintegratie_eur_mwh": 0.0,
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 0.0,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "energiefonds_eur_jaar": 120.84,
-  "accijns_basis_eur_mwh": 1.9261
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "energiefonds_eur_jaar": 127.32,
+  "accijns_basis_eur_mwh": 0.0,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "Imewo|MS": {
   "_bron": "https://assets.vlaamsenutsregulator.be/2026-11/Fluvius%20Imewo%20elektriciteit%202027.pdf",
@@ -143,13 +247,39 @@
   "transport_marktintegratie_eur_mwh": 0.0,
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 0.0,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "energiefonds_eur_jaar": 2305.32,
-  "accijns_basis_eur_mwh": 0.0
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "energiefonds_eur_jaar": 2426.64,
+  "accijns_basis_eur_mwh": 0.0,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "Imewo|LS": {
   "_bron": "https://assets.vlaamsenutsregulator.be/2026-11/Fluvius%20Imewo%20elektriciteit%202027.pdf",
@@ -174,13 +304,39 @@
   "transport_marktintegratie_eur_mwh": 0.0,
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 0.0,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "energiefonds_eur_jaar": 120.84,
-  "accijns_basis_eur_mwh": 1.9261
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "energiefonds_eur_jaar": 127.32,
+  "accijns_basis_eur_mwh": 0.0,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "Kempen|MS": {
   "_bron": "https://assets.vlaamsenutsregulator.be/2026-11/Fluvius%20Kempen%20elektriciteit%202027.pdf",
@@ -204,13 +360,39 @@
   "transport_marktintegratie_eur_mwh": 0.0,
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 0.0,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "energiefonds_eur_jaar": 2305.32,
-  "accijns_basis_eur_mwh": 0.0
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "energiefonds_eur_jaar": 2426.64,
+  "accijns_basis_eur_mwh": 0.0,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "Kempen|LS": {
   "_bron": "https://assets.vlaamsenutsregulator.be/2026-11/Fluvius%20Kempen%20elektriciteit%202027.pdf",
@@ -235,13 +417,39 @@
   "transport_marktintegratie_eur_mwh": 0.0,
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 0.0,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "energiefonds_eur_jaar": 120.84,
-  "accijns_basis_eur_mwh": 1.9261
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "energiefonds_eur_jaar": 127.32,
+  "accijns_basis_eur_mwh": 0.0,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "Limburg|MS": {
   "_bron": "https://assets.vlaamsenutsregulator.be/2026-11/Fluvius%20Limburg%20elektriciteit%202027.pdf",
@@ -265,13 +473,39 @@
   "transport_marktintegratie_eur_mwh": 0.0,
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 0.0,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "energiefonds_eur_jaar": 2305.32,
-  "accijns_basis_eur_mwh": 0.0
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "energiefonds_eur_jaar": 2426.64,
+  "accijns_basis_eur_mwh": 0.0,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "Limburg|LS": {
   "_bron": "https://assets.vlaamsenutsregulator.be/2026-11/Fluvius%20Limburg%20elektriciteit%202027.pdf",
@@ -296,13 +530,39 @@
   "transport_marktintegratie_eur_mwh": 0.0,
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 0.0,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "energiefonds_eur_jaar": 120.84,
-  "accijns_basis_eur_mwh": 1.9261
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "energiefonds_eur_jaar": 127.32,
+  "accijns_basis_eur_mwh": 0.0,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "Midden-Vl.|MS": {
   "_bron": "https://assets.vlaamsenutsregulator.be/2026-11/Fluvius%20Midden-Vlaanderen%20elektriciteit%202027.pdf",
@@ -326,13 +586,39 @@
   "transport_marktintegratie_eur_mwh": 0.0,
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 0.0,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "energiefonds_eur_jaar": 2305.32,
-  "accijns_basis_eur_mwh": 0.0
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "energiefonds_eur_jaar": 2426.64,
+  "accijns_basis_eur_mwh": 0.0,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "Midden-Vl.|LS": {
   "_bron": "https://assets.vlaamsenutsregulator.be/2026-11/Fluvius%20Midden-Vlaanderen%20elektriciteit%202027.pdf",
@@ -357,13 +643,39 @@
   "transport_marktintegratie_eur_mwh": 0.0,
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 0.0,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "energiefonds_eur_jaar": 120.84,
-  "accijns_basis_eur_mwh": 1.9261
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "energiefonds_eur_jaar": 127.32,
+  "accijns_basis_eur_mwh": 0.0,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "West|MS": {
   "_bron": "https://assets.vlaamsenutsregulator.be/2026-11/Fluvius%20West%20elektriciteit%202027.pdf",
@@ -387,13 +699,39 @@
   "transport_marktintegratie_eur_mwh": 0.0,
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 0.0,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "energiefonds_eur_jaar": 2305.32,
-  "accijns_basis_eur_mwh": 0.0
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "energiefonds_eur_jaar": 2426.64,
+  "accijns_basis_eur_mwh": 0.0,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "West|LS": {
   "_bron": "https://assets.vlaamsenutsregulator.be/2026-11/Fluvius%20West%20elektriciteit%202027.pdf",
@@ -418,13 +756,39 @@
   "transport_marktintegratie_eur_mwh": 0.0,
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 0.0,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "energiefonds_eur_jaar": 120.84,
-  "accijns_basis_eur_mwh": 1.9261
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "energiefonds_eur_jaar": 127.32,
+  "accijns_basis_eur_mwh": 0.0,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "Zenne-Dijle|MS": {
   "_bron": "https://assets.vlaamsenutsregulator.be/2026-11/Fluvius%20Zenne-Dijle%20elektriciteit%202027.pdf",
@@ -448,13 +812,39 @@
   "transport_marktintegratie_eur_mwh": 0.0,
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 0.0,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "energiefonds_eur_jaar": 2305.32,
-  "accijns_basis_eur_mwh": 0.0
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "energiefonds_eur_jaar": 2426.64,
+  "accijns_basis_eur_mwh": 0.0,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "Zenne-Dijle|LS": {
   "_bron": "https://assets.vlaamsenutsregulator.be/2026-11/Fluvius%20Zenne-Dijle%20elektriciteit%202027.pdf",
@@ -479,13 +869,39 @@
   "transport_marktintegratie_eur_mwh": 0.0,
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 0.0,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "energiefonds_eur_jaar": 120.84,
-  "accijns_basis_eur_mwh": 1.9261
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "energiefonds_eur_jaar": 127.32,
+  "accijns_basis_eur_mwh": 0.0,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "ORES|MS": {
   "_regio": "Wallonie",
@@ -510,12 +926,38 @@
   "transport_reactief_eur_mvarh": 15.0,
   "energiefonds_eur_jaar": 0.0,
   "accijns_basis_eur_mwh": 0.0,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "_tariefjaar": 2026
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "_tariefjaar": 2026,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "ORES|LS": {
   "_regio": "Wallonie",
@@ -539,13 +981,39 @@
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 15.0,
   "energiefonds_eur_jaar": 0.0,
-  "accijns_basis_eur_mwh": 1.9261,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "_tariefjaar": 2026
+  "accijns_basis_eur_mwh": 0.0,
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "_tariefjaar": 2026,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "RESA|MS": {
   "_regio": "Wallonie",
@@ -570,12 +1038,38 @@
   "transport_reactief_eur_mvarh": 15.0,
   "energiefonds_eur_jaar": 0.0,
   "accijns_basis_eur_mwh": 0.0,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "_tariefjaar": 2026
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "_tariefjaar": 2026,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "RESA|LS": {
   "_regio": "Wallonie",
@@ -599,13 +1093,39 @@
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 15.0,
   "energiefonds_eur_jaar": 0.0,
-  "accijns_basis_eur_mwh": 1.9261,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "_tariefjaar": 2026
+  "accijns_basis_eur_mwh": 0.0,
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "_tariefjaar": 2026,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "AIEG|MS": {
   "_regio": "Wallonie",
@@ -630,12 +1150,38 @@
   "transport_reactief_eur_mvarh": 15.0,
   "energiefonds_eur_jaar": 0.0,
   "accijns_basis_eur_mwh": 0.0,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "_tariefjaar": 2026
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "_tariefjaar": 2026,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "AIEG|LS": {
   "_regio": "Wallonie",
@@ -659,13 +1205,39 @@
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 15.0,
   "energiefonds_eur_jaar": 0.0,
-  "accijns_basis_eur_mwh": 1.9261,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "_tariefjaar": 2026
+  "accijns_basis_eur_mwh": 0.0,
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "_tariefjaar": 2026,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "REW|MS": {
   "_regio": "Wallonie",
@@ -690,12 +1262,38 @@
   "transport_reactief_eur_mvarh": 15.0,
   "energiefonds_eur_jaar": 0.0,
   "accijns_basis_eur_mwh": 0.0,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "_tariefjaar": 2026
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "_tariefjaar": 2026,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "REW|LS": {
   "_regio": "Wallonie",
@@ -719,13 +1317,39 @@
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 15.0,
   "energiefonds_eur_jaar": 0.0,
-  "accijns_basis_eur_mwh": 1.9261,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "_tariefjaar": 2026
+  "accijns_basis_eur_mwh": 0.0,
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "_tariefjaar": 2026,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "Sibelga|MS": {
   "_regio": "Brussel",
@@ -750,12 +1374,38 @@
   "transport_reactief_eur_mvarh": 0.0,
   "energiefonds_eur_jaar": 0.0,
   "accijns_basis_eur_mwh": 0.0,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "_tariefjaar": 2026
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "_tariefjaar": 2026,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "Sibelga|LS": {
   "_regio": "Brussel",
@@ -779,16 +1429,42 @@
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 0.0,
   "energiefonds_eur_jaar": 0.0,
-  "accijns_basis_eur_mwh": 1.9261,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
-  "_tariefjaar": 2026
+  "accijns_basis_eur_mwh": 0.0,
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
+  "_tariefjaar": 2026,
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "_meta": {
-  "gegenereerd_door": "build_tarieven.py v1.0",
+  "gegenereerd_door": "build_tarieven.py v1.1 (+ handmatige records ORES BT56)",
   "gegenereerd_op": "2026-07-16",
   "tariefjaar": 2027,
   "bronbestanden": {
@@ -806,8 +1482,13 @@
    "Wallonie": 2026,
    "Brussel": 2026
   },
-  "opmerking_2027": "Vlaanderen op 2027 (VNR-tarieflijsten nov 2026). Wallonie/Brussel blijven 2026 tot CWaPE (refacturation transport 2027) en BRUGEL (Sibelga 2027) publiceren. Vlaamse heffingen (energiefonds, accijnzen) ongewijzigd uit 2026.",
-  "bijgewerkt_op": "2026-12-16"
+  "opmerking_2027": "Vlaanderen op 2027 (VNR-tarieflijsten nov 2026). Wallonie/Brussel nettarieven blijven 2026 tot CWaPE (refacturation transport 2027) en BRUGEL (Sibelga 2027) publiceren. Heffingen 2027: federale accijns (alle regio's) en Vlaams energiefonds bijgewerkt op 16-12-2026.",
+  "bijgewerkt_op": "2026-12-16",
+  "heffingen": {
+   "jaar": 2027,
+   "accijns": "wet energienorm 25-10-2026 (BS 30-10-2026), zakelijk, vanaf 1-11-2026, alle regio's; bijdrage op de energie zit in de bijzondere accijns",
+   "energiefonds": "Vlaanderen 2027: LS niet-residentieel 10,61 EUR/mnd, MS 202,22 EUR/mnd (vlaanderen.be)"
+  }
  },
  "ORES BT56 impact|LS": {
   "_regio": "Wallonie",
@@ -831,12 +1512,12 @@
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 15.0,
   "energiefonds_eur_jaar": 0.0,
-  "accijns_basis_eur_mwh": 1.9261,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
+  "accijns_basis_eur_mwh": 0.0,
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
   "_tariefjaar": 2026,
   "_bt56": true,
   "_config": "impact",
@@ -866,6 +1547,32 @@
    135.4374,
    81.2624,
    81.2624
+  ],
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
   ]
  },
  "ORES BT56 mono|LS": {
@@ -890,16 +1597,42 @@
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 15.0,
   "energiefonds_eur_jaar": 0.0,
-  "accijns_basis_eur_mwh": 1.9261,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
+  "accijns_basis_eur_mwh": 0.0,
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
   "_tariefjaar": 2026,
   "_bt56": true,
   "_config": "mono",
-  "_label": "ORES LS ≤ 56 kVA — monohoraire"
+  "_label": "ORES LS ≤ 56 kVA — monohoraire",
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
+  ]
  },
  "ORES BT56 bi|LS": {
   "_regio": "Wallonie",
@@ -923,12 +1656,12 @@
   "transport_beschikbaar_eur_kva_jaar": 0.0,
   "transport_reactief_eur_mvarh": 15.0,
   "energiefonds_eur_jaar": 0.0,
-  "accijns_basis_eur_mwh": 1.9261,
-  "accijns_schijf1_3mwh": 14.21,
-  "accijns_schijf2_20mwh": 14.21,
-  "accijns_schijf3_50mwh": 12.09,
-  "accijns_schijf4_1000mwh": 11.39,
-  "accijns_schijf5_inf": 10.0,
+  "accijns_basis_eur_mwh": 0.0,
+  "accijns_schijf1_3mwh": 11.1,
+  "accijns_schijf2_20mwh": 11.1,
+  "accijns_schijf3_50mwh": 9.0,
+  "accijns_schijf4_1000mwh": 8.3,
+  "accijns_schijf5_inf": 7.6,
   "_tariefjaar": 2026,
   "_bt56": true,
   "_config": "bi",
@@ -958,6 +1691,32 @@
    104.2868,
    48.7574,
    48.7574
+  ],
+  "accijnzen_staffel": [
+   [
+    3,
+    11.1
+   ],
+   [
+    20,
+    11.1
+   ],
+   [
+    50,
+    9.0
+   ],
+   [
+    1000,
+    8.3
+   ],
+   [
+    25000,
+    7.6
+   ],
+   [
+    9999999,
+    0.5
+   ]
   ]
  }
 }
