@@ -9,6 +9,9 @@
  *   enkel als eanBlokken leeg was) met _rol_bron 'eanNrs'; (3) deterministische PDF-tekstscan (zlib-inflate van de
  *   content-streams, GS1-controlecijfer) vult ontbrekende EAN's aan (_rol_bron 'pdf_scan'); (4) dedup op 18 cijfers;
  *   (5) aansluitingen-telling eanAansluitingen {afname, injectie, gas, zeker_afname, zeker_injectie} voor de splits-check.
+ * Versie: 1.6.4 (2026-12-16) — TARIEFJAAR 2027 (Johan): TARIEVEN_REFERENTIEJAAR 2025 → 2027. data/tarieven.json draait voor
+ *   Vlaanderen op de VNR-tarieflijsten 2027 (Wallonie/Brussel nog 2026). Een factuur uit 2026 telt als 'aangrenzend_jaar'
+ *   (RE blijft vertrouwd); een factuur volledig in 2025 is nu 'ander_tariefjaar' (RE niet vertrouwd, enkel vlag).
  * Versie: 1.6.3 (2026-12-10) — AFGEKAPT ANTWOORD (Johan): uploads met veel inhoud faalden 3x met «Unexpected end of JSON input»:
  *   het JSON-antwoord werd afgekapt op max_tokens 8000. Nu max_tokens 16000 (env FACTUUR_MAX_TOKENS); stopt het model toch op
  *   max_tokens, dan verdubbelt de volgende poging (tot 32000) en de fout zegt dat expliciet. Tekstblok gezocht op type 'text'.
@@ -574,7 +577,7 @@ function lookupDnb(adres, postcodes) {
 //   - leeftijdMaanden > 18 → factuur "oud" → RE niet vertrouwen (medium ipv high)
 //   - factuur dekt jaar(en) ≠ TARIEVEN_REFERENTIEJAAR → flag in _provider_flags
 //   - factuur overspant jaargrens → confidence-downgrade en flag
-const TARIEVEN_REFERENTIEJAAR = 2025;  // Bump dit wanneer tarieven.json wordt vernieuwd
+const TARIEVEN_REFERENTIEJAAR = 2027;  // Bump dit wanneer tarieven.json wordt vernieuwd (16-12-2026: Vlaanderen 2027; Wallonie/Brussel nog 2026)
 
 function isFactuurOud(factuurDatum, maxMaanden = 18) {
   if (!factuurDatum) return { oud: false, leeftijdMaanden: null };
