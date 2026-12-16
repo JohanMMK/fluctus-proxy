@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # ============================================================================
 # FLUCTUS BATTERY DISPATCH SIMULATOR
+# Versie:        v1.33.0 (2026-12-16, Johan): STROMEN — inp['emit_stromen'] voegt pv_kw, verbruik_kw en gebouw_kw per kwartier toe aan de
+#                profielen (kruis/ster en donuts in het klantrapport, het A4 en het Energie-Bezoek). Zonder het veld: identiek.
 # Versie:        v1.32.0 (2026-12-11, Johan, Vandenhende): TIJDSAFHANKELIJK NETTARIEF (Wallonië LS ≤ 56 kVA, tarief IMPACT /
 #                bihoraire) — een tariefkaart met 'tou_uur_eur_mwh' (24 waarden, €/MWh per uur van de dag, alle dagen) vervangt
 #                'proportioneel_eur_mwh': de LP-objective krijgt per kwartier het uurtarief (contract['_lp_tou'], per horizon),
@@ -4626,6 +4628,13 @@ def _run_simulation_kern(inp: dict) -> dict:
                 'pv_afgezet_kw':     [round(max(0.0, pv_kw_origineel[i] - pv_kw[i]), 1) for i in range(N)] if (len(pv_kw_origineel) >= N and len(pv_kw) >= N) else [],
                 'verbruik_kw':       [round(consumption_kw[i], 1) for i in range(N)] if len(consumption_kw) >= N else [],
             } if inp.get('emit_edu') else {}),
+            # v1.33.0 (Johan 16-12): STROMEN — benutte PV, volle last en gebouwlast per kwartier (laadpalen = verbruik − gebouw), ENKEL op
+            #   verzoek (emit_stromen, gezet door het klantrapport / het Energie-Bezoek) → server bouwt het kruis/de ster en de donuts.
+            **({
+                'pv_kw':       [round(pv_kw[i], 1) for i in range(N)] if len(pv_kw) >= N else [],
+                'verbruik_kw': [round(consumption_kw[i], 1) for i in range(N)] if len(consumption_kw) >= N else [],
+                'gebouw_kw':   [round(_load_gebouw_kw[i], 1) for i in range(N)] if (_load_gebouw_kw is not None and len(_load_gebouw_kw) >= N) else [],
+            } if inp.get('emit_stromen') else {}),
         })(),
         'piekoverschrijdingen': {
             'aantal_zacht': aantal_overschr_zacht,
