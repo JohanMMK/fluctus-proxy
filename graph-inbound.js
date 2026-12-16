@@ -530,6 +530,21 @@ async function ecsMailLees(mailbox, id) {
   const adr = L => (L || []).map(x => x && x.emailAddress && x.emailAddress.address).filter(Boolean);
   return { id: j.id, onderwerp: j.subject || '', van: (j.from && j.from.emailAddress && j.from.emailAddress.address) || '', aan: adr(j.toRecipients), cc: adr(j.ccRecipients), ontvangen: j.receivedDateTime, tekst: String((j.body && j.body.content) || '').slice(0, 30000), bijlagen: !!j.hasAttachments };
 }
+// 15.587.0 (Johan 16-12): bijlagen van een mail in een ECS-mailbox (lijst + één bijlage als base64) — enkel lezen
+async function ecsBijlagenLijst(mailbox, id) {
+  const mb = encodeURIComponent(String(mailbox || ecsMailbox()));
+  const r = await _g(`/users/${mb}/messages/${encodeURIComponent(id)}/attachments?$select=id,name,contentType,size,isInline`, { method: 'GET' }, 'ecs');
+  const t = await r.text().catch(() => ''); let j = null; try { j = JSON.parse(t); } catch (e) {}
+  if (!r.ok) throw new Error('Graph ECS bijlagen: HTTP ' + r.status + ' ' + ((j && j.error && (j.error.code + ': ' + j.error.message)) || t).slice(0, 300));
+  return (j.value || []).map(a => ({ id: a.id, naam: a.name || '', type: a.contentType || '', grootte: a.size || 0, inline: !!a.isInline }));
+}
+async function ecsBijlage(mailbox, id, bid) {
+  const mb = encodeURIComponent(String(mailbox || ecsMailbox()));
+  const r = await _g(`/users/${mb}/messages/${encodeURIComponent(id)}/attachments/${encodeURIComponent(bid)}`, { method: 'GET' }, 'ecs');
+  const t = await r.text().catch(() => ''); let j = null; try { j = JSON.parse(t); } catch (e) {}
+  if (!r.ok) throw new Error('Graph ECS bijlage: HTTP ' + r.status + ' ' + ((j && j.error && (j.error.code + ': ' + j.error.message)) || t).slice(0, 300));
+  return { naam: j.name || '', type: j.contentType || '', grootte: j.size || 0, b64: j.contentBytes || '' };
+}
 async function _ecsStuurMetBijlagen(mb, mbAdr, message, bijl) {
   const fout = async (r, wat) => { const t = await r.text().catch(() => ''); let d = t; try { const j = JSON.parse(t); d = j.error ? (j.error.code + ': ' + j.error.message) : t; } catch (e) {} return new Error('Graph ECS ' + wat + ': HTTP ' + r.status + ' ' + String(d).slice(0, 300)); };
   const r1 = await _g(`/users/${mb}/messages`, { method: 'POST', body: JSON.stringify(message) }, 'ecs'); if (!r1.ok) throw await fout(r1, 'concept');
@@ -578,4 +593,4 @@ async function ecsSendMail(to, subject, htmlContent, opts) {
   if (!r.ok) { const t = await r.text().catch(() => ''); let d = t; try { const j = JSON.parse(t); d = j.error ? (j.error.code + ': ' + j.error.message) : t; } catch (e) {} throw new Error('Graph ECS sendMail: HTTP ' + r.status + ' ' + String(d).slice(0, 300)); }
   return { ok: true, van: mbAdr };
 }
-module.exports = { forwardLaatste, alleBijlagen, zoekBerichten, conversatieBerichten, bijlagenInfo, graphEnabled, getToken, fetchUnread, fetchRecent, getPdfAttachments, getProfielAttachments, getBody, markRead, moveToFolder, ensureFolder, moveToVerwerkt, mapBerichten, naarInbox, sendMail, createDraft, createReplyDraft, fluctusGraphEnabled, archiveerVerzonden, archiefMapId, ecsGraphEnabled, ecsMailbox, ecsLeesTest, ecsSendMail, ecsMailLijst, ecsMailLees };
+module.exports = { forwardLaatste, alleBijlagen, zoekBerichten, conversatieBerichten, bijlagenInfo, graphEnabled, getToken, fetchUnread, fetchRecent, getPdfAttachments, getProfielAttachments, getBody, markRead, moveToFolder, ensureFolder, moveToVerwerkt, mapBerichten, naarInbox, sendMail, createDraft, createReplyDraft, fluctusGraphEnabled, archiveerVerzonden, archiefMapId, ecsGraphEnabled, ecsMailbox, ecsLeesTest, ecsSendMail, ecsMailLijst, ecsMailLees, ecsBijlagenLijst, ecsBijlage };
