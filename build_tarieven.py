@@ -2,7 +2,19 @@
 # -*- coding: utf-8 -*-
 """
 build_tarieven.py — genereert tarieven.json uit de OFFICIELE tarieflijsten.
-Fluctus.net CVSO — v1.0 (juli 2026)
+Fluctus.net CVSO — v1.1 (december 2026)
+
+v1.1 (16-12-2026): tariefjaar 2027.
+  - VREG-bestandsnamen: sinds 2027 "Fluvius <Zone> elektriciteit <jaar>.pdf" (map 2026-11).
+    Beide namen (oud: "FA - 2026 - ELEK.pdf") worden herkend.
+  - Heffingen per jaar (HEFFINGEN[jaar]) i.p.v. een vaste 2026-set.
+  - Federale bijzondere accijns (wet energienorm 25-10-2026, BS 30-10-2026, vanaf 1-11-2026):
+    zakelijk 0-20 MWh 11,10 / 20-50 9,00 / 50-1000 8,30 / 1000-25000 7,60 / >25000 0,50 EUR/MWh,
+    zelfde tarief voor LS en MS. De bijdrage op de energie (1,9261 EUR/MWh LS) zit er nu in -> 0.
+    Federaal = voor ALLE regio's; het script zet dit ook op de Waalse/Brusselse records.
+  - Elke record krijgt een expliciete accijnzen_staffel (6 schijven, de 25.000 MWh-grens erbij).
+  - Energiefonds 2027 (vlaanderen.be): LS niet-residentieel 10,61 EUR/mnd, MS 202,22 EUR/mnd.
+  - CONTROLE_2027 naast CONTROLE_2026.
 
 WAAROM DIT BESTAAT
 ==================
@@ -43,10 +55,14 @@ JAARLIJKSE HERHALING (dit is het hele punt van dit script)
 =========================================================
 De VREG publiceert de tarieflijsten voor jaar N rond november van jaar N-1.
 
-  1. Download de 8 PDF's naar ./tariefkaarten/<jaar>/
-       https://assets.vlaamsenutsregulator.be/<jjjj-mm>/<CODE>%20-%20<jaar>%20-%20ELEK.pdf
-     met CODE = FA FHV FI FK FL FMV FW FZD
-     (de map <jjjj-mm> is de publicatiemaand, bv. 2025-11 voor tariefjaar 2026)
+  1. Download de 8 PDF's naar ./tariefkaarten/<jaar>/ (bestandsnaam ongewijzigd laten)
+       tot 2026: https://assets.vlaamsenutsregulator.be/<jjjj-mm>/<CODE>%20-%20<jaar>%20-%20ELEK.pdf
+                 met CODE = FA FHV FI FK FL FMV FW FZD
+       sinds 2027: https://assets.vlaamsenutsregulator.be/<jjjj-mm>/Fluvius%20<Zone>%20elektriciteit%20<jaar>.pdf
+                 met Zone = Antwerpen, Halle-Vilvoorde, Imewo, Kempen, Limburg, Midden-Vlaanderen,
+                 West, Zenne-Dijle
+     (de map <jjjj-mm> is de publicatiemaand, bv. 2026-11 voor tariefjaar 2027)
+     Werk ook HEFFINGEN[<jaar>] hieronder bij (energiefonds + federale accijns).
   2. Werk tarieven/wallonie_brussel_<jaar>.json bij (handmatig — zie hieronder)
   3. python3 build_tarieven.py --pdf-dir ./tariefkaarten/<jaar> --jaar <jaar>
   4. Lees tarieven_rapport.txt. Bij ELKE waarschuwing: niet deployen voor je ze snapt.
@@ -75,12 +91,18 @@ import sys
 from datetime import date
 from pathlib import Path
 
-VERSIE = "1.0"
+VERSIE = "1.1"
 
 # ---------------------------------------------------------------------------
 # Vlaamse zones: VREG-bestandscode -> zonenaam zoals de simulator ze kent.
 # De zonenaam MOET matchen met data/profielen en de postcode-mapping.
 # ---------------------------------------------------------------------------
+# Volledige zonenaam in de VREG-bestandsnaam sinds 2027 ("Fluvius <naam> elektriciteit <jaar>.pdf").
+VREG_PDFNAAM = {
+    "FA": "Antwerpen", "FHV": "Halle-Vilvoorde", "FI": "Imewo", "FK": "Kempen",
+    "FL": "Limburg", "FMV": "Midden-Vlaanderen", "FW": "West", "FZD": "Zenne-Dijle",
+}
+
 VREG_ZONES = {
     "FA":  "Antwerpen",
     "FHV": "Halle-Vilv.",
@@ -123,6 +145,20 @@ CONTROLE_2026 = {
     ("West",      "LS", "proportioneel_eur_mwh"):        28.0823,
 }
 
+# Controlewaarden 2027 (VNR-tarieflijsten, gepubliceerd 2026-11, nagekeken 16-12-2026).
+CONTROLE_2027 = {
+    ("Antwerpen", "MS", "toegangsvermogen_eur_kw_jaar"): 30.9281316,
+    ("Antwerpen", "MS", "maandpiek_eur_kw_jaar"):        51.5007276,
+    ("Antwerpen", "MS", "odv_eur_mwh"):                   3.9709,
+    ("Antwerpen", "LS", "maandpiek_eur_kw_jaar"):        53.8650180,
+    ("Antwerpen", "LS", "proportioneel_eur_mwh"):        25.8686,
+    ("West",      "MS", "toegangsvermogen_eur_kw_jaar"): 37.0151784,
+    ("West",      "MS", "maandpiek_eur_kw_jaar"):        54.7809108,
+    ("West",      "LS", "maandpiek_eur_kw_jaar"):        62.4539829,
+    ("West",      "LS", "proportioneel_eur_mwh"):        31.0589,
+}
+CONTROLE = {2026: CONTROLE_2026, 2027: CONTROLE_2027}
+
 # Velden die elke record moet hebben. Ontbreekt er een -> harde fout.
 VERPLICHT = [
     "maandpiek_eur_kw_jaar", "toegangsvermogen_eur_kw_jaar",
@@ -140,16 +176,48 @@ VERPLICHT = [
 # Vlaanderen-brede posten die NIET in de VREG-tarieflijst staan (ze komen van de
 # federale/Vlaamse overheid, niet van de netbeheerder). Jaarlijks te herzien.
 VLAAMSE_HEFFINGEN_2026 = {
-    "energiefonds_eur_jaar_ms": 2305.32,   # Vlaamse energieheffing, MS-schijf
-    "energiefonds_eur_jaar_ls": 120.84,    # idem, LS-schijf
-    "accijns_basis_eur_mwh_ls": 1.9261,
+    "energiefonds_eur_jaar_ms": 2305.32,   # Vlaamse energieheffing, MS (192,11 EUR/mnd)
+    "energiefonds_eur_jaar_ls": 120.84,    # idem, LS niet-residentieel (10,07 EUR/mnd)
+    "accijns_basis_eur_mwh_ls": 1.9261,    # bijdrage op de energie (LS)
     "accijns_basis_eur_mwh_ms": 0.0,
     "accijns_schijf1_3mwh": 14.21,
     "accijns_schijf2_20mwh": 14.21,
     "accijns_schijf3_50mwh": 12.09,
     "accijns_schijf4_1000mwh": 11.39,
     "accijns_schijf5_inf": 10.00,
+    "accijnzen_staffel": [[3, 14.21], [20, 14.21], [50, 12.09], [1000, 11.39], [9999999, 10.00]],
 }
+# 2027: energiefonds = vlaanderen.be (10,61 / 202,22 EUR per maand).
+# Accijns = wet energienorm 25-10-2026 (BS 30-10-2026), zakelijk, vanaf 1-11-2026, geen verdere
+# stappen voor zakelijk verbruik in 2027-2029. Bijdrage op de energie zit in de bijzondere accijns.
+VLAAMSE_HEFFINGEN_2027 = {
+    "energiefonds_eur_jaar_ms": 2426.64,   # 202,22 x 12
+    "energiefonds_eur_jaar_ls": 127.32,    # 10,61 x 12
+    "accijns_basis_eur_mwh_ls": 0.0,
+    "accijns_basis_eur_mwh_ms": 0.0,
+    "accijns_schijf1_3mwh": 11.10,
+    "accijns_schijf2_20mwh": 11.10,
+    "accijns_schijf3_50mwh": 9.00,
+    "accijns_schijf4_1000mwh": 8.30,
+    "accijns_schijf5_inf": 7.60,           # 1000-25000; >25000 = 0,50 (zie staffel)
+    "accijnzen_staffel": [[3, 11.10], [20, 11.10], [50, 9.00], [1000, 8.30], [25000, 7.60], [9999999, 0.50]],
+}
+HEFFINGEN = {2026: VLAAMSE_HEFFINGEN_2026, 2027: VLAAMSE_HEFFINGEN_2027}
+FEDERAAL = ("accijns_schijf1_3mwh", "accijns_schijf2_20mwh", "accijns_schijf3_50mwh",
+            "accijns_schijf4_1000mwh", "accijns_schijf5_inf")
+
+
+def zet_heffingen(rec: dict, sp: str, jaar: int, vlaams: bool = True):
+    """Federale accijns (alle regio's) + Vlaams energiefonds (enkel Vlaanderen)."""
+    if jaar not in HEFFINGEN:
+        raise SystemExit(f"HEFFINGEN[{jaar}] ontbreekt in build_tarieven.py — eerst invullen.")
+    h = HEFFINGEN[jaar]
+    for k in FEDERAAL:
+        rec[k] = h[k]
+    rec["accijnzen_staffel"] = [list(x) for x in h["accijnzen_staffel"]]
+    rec["accijns_basis_eur_mwh"] = h["accijns_basis_eur_mwh_ms" if sp == "MS" else "accijns_basis_eur_mwh_ls"]
+    if vlaams:
+        rec["energiefonds_eur_jaar"] = h["energiefonds_eur_jaar_ms" if sp == "MS" else "energiefonds_eur_jaar_ls"]
 
 
 # ---------------------------------------------------------------------------
@@ -200,7 +268,7 @@ def _regel_na(tekst: str, label: str, offset: int = 0):
     return None
 
 
-def parse_vreg_tekst(tekst: str, zone: str, waarschuw: list) -> dict:
+def parse_vreg_tekst(tekst: str, zone: str, waarschuw: list, jaar: int = 2026) -> dict:
     """Parse de tekst van een VREG-tarieflijst naar twee records (MS en LS).
 
     Label-verankerd, niet positie-verankerd: als VREG een rij toevoegt of de
@@ -274,16 +342,9 @@ def parse_vreg_tekst(tekst: str, zone: str, waarschuw: list) -> dict:
         rec["transport_marktintegratie_eur_mwh"] = 0.0
         rec["transport_beschikbaar_eur_kva_jaar"] = 0.0
         rec["transport_reactief_eur_mvarh"] = 0.0
-        rec["accijns_schijf1_3mwh"] = VLAAMSE_HEFFINGEN_2026["accijns_schijf1_3mwh"]
-        rec["accijns_schijf2_20mwh"] = VLAAMSE_HEFFINGEN_2026["accijns_schijf2_20mwh"]
-        rec["accijns_schijf3_50mwh"] = VLAAMSE_HEFFINGEN_2026["accijns_schijf3_50mwh"]
-        rec["accijns_schijf4_1000mwh"] = VLAAMSE_HEFFINGEN_2026["accijns_schijf4_1000mwh"]
-        rec["accijns_schijf5_inf"] = VLAAMSE_HEFFINGEN_2026["accijns_schijf5_inf"]
 
-    ms["energiefonds_eur_jaar"] = VLAAMSE_HEFFINGEN_2026["energiefonds_eur_jaar_ms"]
-    ls["energiefonds_eur_jaar"] = VLAAMSE_HEFFINGEN_2026["energiefonds_eur_jaar_ls"]
-    ms["accijns_basis_eur_mwh"] = VLAAMSE_HEFFINGEN_2026["accijns_basis_eur_mwh_ms"]
-    ls["accijns_basis_eur_mwh"] = VLAAMSE_HEFFINGEN_2026["accijns_basis_eur_mwh_ls"]
+    zet_heffingen(ms, "MS", jaar)
+    zet_heffingen(ls, "LS", jaar)
 
     return {"MS": ms, "LS": ls}
 
@@ -305,9 +366,11 @@ def lees_bron(pad: Path) -> str:
 # ---------------------------------------------------------------------------
 
 def valideer(tarieven: dict, jaar: int, waarschuw: list, fouten: list):
-    # 1. Controlewaarden (alleen zinvol voor tariefjaar 2026)
-    if jaar == 2026:
-        for (zone, sp, veld), verwacht in CONTROLE_2026.items():
+    # 1. Controlewaarden (per tariefjaar waarvoor we ze hebben)
+    if jaar not in CONTROLE:
+        waarschuw.append(f"geen controlewaarden voor {jaar} — voeg CONTROLE_{jaar} toe na handmatige check")
+    else:
+        for (zone, sp, veld), verwacht in CONTROLE[jaar].items():
             key = f"{zone}|{sp}"
             if key not in tarieven:
                 fouten.append(f"controle: {key} ontbreekt volledig")
@@ -441,30 +504,26 @@ def main():
                       "transport_marktintegratie_eur_mwh", "transport_beschikbaar_eur_kva_jaar",
                       "transport_reactief_eur_mvarh"):
                 rec[v] = 0.0
-            for k2 in ("accijns_schijf1_3mwh", "accijns_schijf2_20mwh", "accijns_schijf3_50mwh",
-                       "accijns_schijf4_1000mwh", "accijns_schijf5_inf"):
-                rec[k2] = VLAAMSE_HEFFINGEN_2026[k2]
-            rec["energiefonds_eur_jaar"] = VLAAMSE_HEFFINGEN_2026[
-                "energiefonds_eur_jaar_ms" if sp == "MS" else "energiefonds_eur_jaar_ls"]
-            rec["accijns_basis_eur_mwh"] = VLAAMSE_HEFFINGEN_2026[
-                "accijns_basis_eur_mwh_ms" if sp == "MS" else "accijns_basis_eur_mwh_ls"]
+            zet_heffingen(rec, sp, args.jaar)
             tarieven[key] = rec
         bronnen["_vlaanderen"] = args.vlaanderen_json.name
 
     # --- Vlaanderen: automatisch uit de VREG-PDF's ---------------------------
     for code, zone in (VREG_ZONES.items() if args.pdf_dir else []):
+        pdfnaam = VREG_PDFNAAM[code]
+        oud = rf"^{code}\s*-\s*{args.jaar}\s*-\s*ELEK\.(pdf|txt)$"
+        nieuw = rf"^Fluvius\s+{re.escape(pdfnaam)}\s+elektriciteit\s+{args.jaar}\.(pdf|txt)$"
         kand = [p for p in args.pdf_dir.iterdir()
-                if p.is_file() and re.match(rf"^{code}\s*-\s*{args.jaar}\s*-\s*ELEK\.(pdf|txt)$",
-                                            p.name, re.I)]
+                if p.is_file() and (re.match(oud, p.name, re.I) or re.match(nieuw, p.name, re.I))]
         if not kand:
-            fouten.append(f"{zone}: geen bestand '{code} - {args.jaar} - ELEK.pdf' in {args.pdf_dir}")
+            fouten.append(f"{zone}: geen bestand 'Fluvius {pdfnaam} elektriciteit {args.jaar}.pdf' "
+                          f"(of '{code} - {args.jaar} - ELEK.pdf') in {args.pdf_dir}")
             continue
         tekst = lees_bron(kand[0])
-        recs = parse_vreg_tekst(tekst, zone, waarschuw)
+        recs = parse_vreg_tekst(tekst, zone, waarschuw, args.jaar)
         for sp, rec in recs.items():
             rec["_regio"] = "Vlaanderen"
-            rec["_bron"] = (f"https://assets.vlaamsenutsregulator.be/.../"
-                            f"{code}%20-%20{args.jaar}%20-%20ELEK.pdf")
+            rec["_bron"] = ("https://assets.vlaamsenutsregulator.be/.../" + kand[0].name.replace(" ", "%20"))
             rec["_tariefjaar"] = args.jaar
             tarieven[f"{zone}|{sp}"] = rec
         bronnen[zone] = kand[0].name
@@ -479,6 +538,8 @@ def main():
             if key.startswith("_"):
                 continue
             rec.setdefault("_tariefjaar", args.jaar)
+            # Federale accijns geldt in heel Belgie; het Vlaamse energiefonds niet.
+            zet_heffingen(rec, key.split("|")[1], args.jaar, vlaams=False)
             tarieven[key] = rec
         bronnen["_wallonie_brussel"] = wb_pad.name
 
