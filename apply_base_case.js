@@ -1,10 +1,14 @@
 // ============================================================================
 // FLUCTUS — applyBaseCaseToWizard (canonical reference)
-// Versie:        v1.18 (Per-dag-vermogen vangnet — YUSO/Luminus-presentatie)
+// Versie:        v1.19 (Tariefjaar 2027 in de meldingen B5/W1/W2/W_OUD)
 // Geproduceerd:  2026-08-07
 // Doelomgeving:  Referentie-bestand (canonical) in JohanMMK/fluctus-proxy.
 //                Geïnlined in Simulator.txt voor productie in Odoo.
 // Repo:          JohanMMK/fluctus-proxy
+// ----------------------------------------------------------------------------
+// Wijzigingen v1.19 vs v1.18 (16-12-2026):
+//   - Meldingen B5/W1/W2/W_OUD noemen tariefjaar 2027 i.p.v. 2026 (data/tarieven.json
+//     Vlaanderen = VNR 2027; extract.js TARIEVEN_REFERENTIEJAAR = 2027). Geen logica.
 // ----------------------------------------------------------------------------
 // Wijzigingen v1.18 vs v1.17:
 //   - PER-DAG-VERMOGEN VANGNET. Sommige leveranciers (bevestigd: YUSO; wellicht
@@ -129,7 +133,7 @@
         var jaren = Object.keys(tjm.jaren || {}).join(', ');
         reasons.push({
           code: 'B5', severity: 'BLOKKEER',
-          message: 'Factuurperiode (' + jaren + ') ligt buiten huidig tariefjaar 2026. Vraag een factuur volledig in 2026.'
+          message: 'Factuurperiode (' + jaren + ') ligt te ver van het huidige tariefjaar 2027. Vraag een recente factuur (2026 of later).'
         });
       }
     }
@@ -199,17 +203,17 @@
     if (match === 'overspant_jaargrens') {
       reasons.push({
         code: 'W1', severity: 'WAARSCHUWING',
-        message: 'Factuur overspant jaargrens — simulatie gebruikt tarieven 2026 voor de hele periode.'
+        message: 'Factuur overspant jaargrens — simulatie gebruikt tarieven 2027 voor de hele periode.'
       });
     } else if (match === 'aangrenzend_jaar') {
       reasons.push({
         code: 'W2', severity: 'INFO',
-        message: 'Factuur uit aangrenzend jaar — tarieven 2026 gebruikt, kleine afwijking mogelijk.'
+        message: 'Factuur uit aangrenzend jaar — tarieven 2027 gebruikt, kleine afwijking mogelijk.'
       });
     } else if (match === 'ander_tariefjaar') {
       reasons.push({
         code: 'W_OUD', severity: 'WAARSCHUWING',
-        message: 'Factuur uit ander jaar dan 2026 — vergelijking is indicatief, vraag voor productie een 2026-factuur.'
+        message: 'Factuur van vóór 2026 — vergelijking met tarieven 2027 is indicatief, vraag voor productie een recente factuur.'
       });
     }
 
