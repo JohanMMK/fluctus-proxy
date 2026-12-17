@@ -545,25 +545,28 @@ async function ecsBijlage(mailbox, id, bid) {
   if (!r.ok) throw new Error('Graph ECS bijlage: HTTP ' + r.status + ' ' + ((j && j.error && (j.error.code + ': ' + j.error.message)) || t).slice(0, 300));
   return { naam: j.name || '', type: j.contentType || '', grootte: j.size || 0, b64: j.contentBytes || '' };
 }
-async function _ecsStuurMetBijlagen(mb, mbAdr, message, bijl) {
-  const fout = async (r, wat) => { const t = await r.text().catch(() => ''); let d = t; try { const j = JSON.parse(t); d = j.error ? (j.error.code + ': ' + j.error.message) : t; } catch (e) {} return new Error('Graph ECS ' + wat + ': HTTP ' + r.status + ' ' + String(d).slice(0, 300)); };
-  const r1 = await _g(`/users/${mb}/messages`, { method: 'POST', body: JSON.stringify(message) }, 'ecs'); if (!r1.ok) throw await fout(r1, 'concept');
+// 15.600.0 (Johan 17-12): ook de eigen dossier-mailbox (GRAPH_MAILBOX) kan grote bijlagen sturen (concept → bijlagen/upload-sessie → versturen;
+//   het bericht komt in Verzonden items van die mailbox). Zelfde logica als ECS, ander Graph-profiel.
+async function _stuurMetBijlagen(mb, mbAdr, message, bijl, profiel) {
+  const fout = async (r, wat) => { const t = await r.text().catch(() => ''); let d = t; try { const j = JSON.parse(t); d = j.error ? (j.error.code + ': ' + j.error.message) : t; } catch (e) {} return new Error('Graph '+(profiel==='ecs'?'ECS ':'')+' ' + wat + ': HTTP ' + r.status + ' ' + String(d).slice(0, 300)); };
+  const r1 = await _g(`/users/${mb}/messages`, { method: 'POST', body: JSON.stringify(message) }, profiel); if (!r1.ok) throw await fout(r1, 'concept');
   const id = (await r1.json()).id, idE = encodeURIComponent(id);
   try {
     for (const a of bijl) {
       const buf = Buffer.from(a.contentBytes, 'base64');
-      if (buf.length < 2.8 * 1024 * 1024) { const ra = await _g(`/users/${mb}/messages/${idE}/attachments`, { method: 'POST', body: JSON.stringify(a) }, 'ecs'); if (!ra.ok) throw await fout(ra, 'bijlage ' + a.name); continue; }
-      const rs = await _g(`/users/${mb}/messages/${idE}/attachments/createUploadSession`, { method: 'POST', body: JSON.stringify({ AttachmentItem: { attachmentType: 'file', name: a.name, size: buf.length, contentType: a.contentType } }) }, 'ecs');
+      if (buf.length < 2.8 * 1024 * 1024) { const ra = await _g(`/users/${mb}/messages/${idE}/attachments`, { method: 'POST', body: JSON.stringify(a) }, profiel); if (!ra.ok) throw await fout(ra, 'bijlage ' + a.name); continue; }
+      const rs = await _g(`/users/${mb}/messages/${idE}/attachments/createUploadSession`, { method: 'POST', body: JSON.stringify({ AttachmentItem: { attachmentType: 'file', name: a.name, size: buf.length, contentType: a.contentType } }) }, profiel);
       if (!rs.ok) throw await fout(rs, 'upload-sessie ' + a.name);
       const url = (await rs.json()).uploadUrl, STUK = 320 * 1024 * 10;   // 3,2 MB, veelvoud van 320 KiB
       for (let o = 0; o < buf.length; o += STUK) { const deel = buf.subarray(o, Math.min(buf.length, o + STUK));
         const rp = await fetch(url, { method: 'PUT', headers: { 'Content-Length': String(deel.length), 'Content-Range': `bytes ${o}-${o + deel.length - 1}/${buf.length}`, 'Content-Type': 'application/octet-stream' }, body: deel });
         if (!rp.ok && rp.status !== 200 && rp.status !== 201 && rp.status !== 202) throw await fout(rp, 'upload ' + a.name); }
     }
-    const rz = await _g(`/users/${mb}/messages/${idE}/send`, { method: 'POST' }, 'ecs'); if (!rz.ok) throw await fout(rz, 'versturen');
-  } catch (e) { try { await _g(`/users/${mb}/messages/${idE}`, { method: 'DELETE' }, 'ecs'); } catch (e2) {} throw e; }
+    const rz = await _g(`/users/${mb}/messages/${idE}/send`, { method: 'POST' }, profiel); if (!rz.ok) throw await fout(rz, 'versturen');
+  } catch (e) { try { await _g(`/users/${mb}/messages/${idE}`, { method: 'DELETE' }, profiel); } catch (e2) {} throw e; }
   return { ok: true, van: mbAdr, bijlagen: bijl.length };
 }
+async function _ecsStuurMetBijlagen(mb, mbAdr, message, bijl) { return _stuurMetBijlagen(mb, mbAdr, message, bijl, 'ecs'); }
 async function ecsSendMail(to, subject, htmlContent, opts) {
   const mbAdr = (opts && opts.vanMailbox) || ecsMailbox(); if (!mbAdr) throw new Error('ECS_GRAPH_MAILBOX ontbreekt');
   const mb = encodeURIComponent(mbAdr);
@@ -593,4 +596,24 @@ async function ecsSendMail(to, subject, htmlContent, opts) {
   if (!r.ok) { const t = await r.text().catch(() => ''); let d = t; try { const j = JSON.parse(t); d = j.error ? (j.error.code + ': ' + j.error.message) : t; } catch (e) {} throw new Error('Graph ECS sendMail: HTTP ' + r.status + ' ' + String(d).slice(0, 300)); }
   return { ok: true, van: mbAdr };
 }
-module.exports = { forwardLaatste, alleBijlagen, zoekBerichten, conversatieBerichten, bijlagenInfo, graphEnabled, getToken, fetchUnread, fetchRecent, getPdfAttachments, getProfielAttachments, getBody, markRead, moveToFolder, ensureFolder, moveToVerwerkt, mapBerichten, naarInbox, sendMail, createDraft, createReplyDraft, fluctusGraphEnabled, archiveerVerzonden, archiefMapId, ecsGraphEnabled, ecsMailbox, ecsLeesTest, ecsSendMail, ecsMailLijst, ecsMailLees, ecsBijlagenLijst, ecsBijlage };
+// 15.600.0 (Johan 17-12): mail vanuit de eigen dossier-mailbox (GRAPH_MAILBOX, bv. dossier@energie-compas.eu) met bijlagen van elke grootte,
+//   opgeslagen in Verzonden items. opts: { cc, bcc, bijlagen:[{name,contentType,contentBytes}], from_naam }.
+async function sendMailDossier(to, subject, htmlContent, opts) {
+  const mbAdr = _env('GRAPH_MAILBOX'); if (!mbAdr) throw new Error('GRAPH_MAILBOX ontbreekt'); const mb = encodeURIComponent(mbAdr);
+  subject = _geenEuroSymbool(subject); htmlContent = _geenEuroSymbool(htmlContent);
+  const rec = a => (Array.isArray(a) ? a : (a ? [a] : [])).filter(Boolean).map(x => ({ emailAddress: { address: String(x) } }));
+  const lijst = rec(to); if (!lijst.length) throw new Error('sendMailDossier: geen geldige ontvanger');
+  const ascii = _htmlNaarAscii(String(htmlContent || ''));
+  const html = /^\s*<(!doctype|html)[\s>]/i.test(ascii) ? ascii : `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>${ascii}</body></html>`;
+  const message = { subject: String(subject || ''), body: { contentType: 'HTML', content: html }, toRecipients: lijst };
+  if (opts && opts.cc) message.ccRecipients = rec(opts.cc);
+  if (opts && opts.bcc) message.bccRecipients = rec(opts.bcc);
+  if (opts && opts.from_naam) message.from = { emailAddress: { address: mbAdr, name: String(opts.from_naam) } };
+  const bijl = (opts && Array.isArray(opts.bijlagen)) ? opts.bijlagen.filter(a => a && a.contentBytes).map(a => ({ '@odata.type': '#microsoft.graph.fileAttachment', name: String(a.name || 'bijlage.pdf'), contentType: String(a.contentType || 'application/pdf'), contentBytes: String(a.contentBytes) })) : [];
+  if (bijl.length) return _stuurMetBijlagen(mb, mbAdr, message, bijl, undefined);
+  const r = await _g(`/users/${mb}/sendMail`, { method: 'POST', body: JSON.stringify({ message, saveToSentItems: true }) });
+  if (!r.ok && r.status !== 202) throw new Error('Graph sendMail: HTTP ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 200));
+  return { ok: true, van: mbAdr, bijlagen: 0 };
+}
+function dossierMailbox() { return String(_env('GRAPH_MAILBOX') || '').trim(); }
+module.exports = { sendMailDossier, dossierMailbox, forwardLaatste, alleBijlagen, zoekBerichten, conversatieBerichten, bijlagenInfo, graphEnabled, getToken, fetchUnread, fetchRecent, getPdfAttachments, getProfielAttachments, getBody, markRead, moveToFolder, ensureFolder, moveToVerwerkt, mapBerichten, naarInbox, sendMail, createDraft, createReplyDraft, fluctusGraphEnabled, archiveerVerzonden, archiefMapId, ecsGraphEnabled, ecsMailbox, ecsLeesTest, ecsSendMail, ecsMailLijst, ecsMailLees, ecsBijlagenLijst, ecsBijlage };
