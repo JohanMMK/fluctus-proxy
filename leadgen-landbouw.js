@@ -1,5 +1,6 @@
 'use strict';
 // ─── LEAD GENERATOR — LANDBOUWBEDRIJVEN VLAANDEREN (module leadgen-landbouw.js) ─────────────────────────────────────────
+// v2.2.0 (17-12): opslag in delen per postcodegroep (het ene bestand van ± 20 MB werd niet bewaard → na een herstart was alles weg).
 // v2.1.0 (17-12): geocode in rondes (tijdelijke fouten), luchtfoto 4 × 4 tegels + duidelijkere vraag, «onzeker» uit v2.0 één keer opnieuw.
 // v2.0.0 (Johan 17-12-2026): vaste, PERMANENT bewaarde laag «🚜 Landbouwbedrijven» op basis van de KBO OPEN DATA.
 //   Basis = het kleine extract «landbouw_vlaanderen_kbo_<datum>.csv» (vestigingen met hoofdactiviteit NACE 01 in Vlaanderen,
@@ -19,9 +20,9 @@
 //   POST /api/leadgen/landbouw/taak { actie:'start'|'stop' }       (manager)
 //   GET  /api/leadgen/landbouw/export[?bbox=]                       (manager) → CSV voor Excel (incl. MS/LS-schatting + dichtste Fluvius-cabine)
 //   MS/LS: dichtste cabine uit data/cabines.json (Fluvius-capaciteitskaart) ≤ 60 m, of een OSM-transformator ≤ 40 m — SCHATTING.
-// Opslag: bucket leadgen/landbouw/vlaanderen.json. ENV: LEADGEN_LANDBOUW=0 (module uit), LEADGEN_LANDBOUW_AUTO=0 (niet vanzelf
+// Opslag: bucket leadgen/landbouw/index.json + pc_<2 cijfers>.json (v2.2.0; vroeger vlaanderen.json). ENV: LEADGEN_LANDBOUW=0 (module uit), LEADGEN_LANDBOUW_AUTO=0 (niet vanzelf
 //   hervatten), LEADGEN_LANDBOUW_PV_MAAND (max. luchtfoto-beoordelingen per maand, standaard 40000), LEADGEN_PV_MODEL (standaard claude-haiku-5-5).
-const VERSIE = '2.1.0';
+const VERSIE = '2.2.0';
 const APP_ID = 'gemeenteplan';
 const PAD = 'leadgen/landbouw/vlaanderen.json';
 const GEO_URL = 'https://geo.api.vlaanderen.be/geolocation/v4/Location';
@@ -59,16 +60,34 @@ module.exports = function mountLeadgenLandbouw(app, deps) {
   const tegelVan = (lat, lng) => Math.floor(lng / TX) + ':' + Math.floor(lat / TY);
   const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 
+  // v2.2.0: OPSLAG IN DELEN — één bestand van ± 20 MB werd niet bewaard (opslaglimiet); nu een index + één bestand per postcodegroep
+  //   (eerste 2 cijfers, ± 45 delen van ± 0,5 MB). Enkel gewijzigde delen worden opnieuw geschreven (md5). Een fout bij het bewaren
+  //   komt in stand.fout en het opladen van een KBO-extract meldt het.
+  const IDX = 'leadgen/landbouw/index.json', DEEL = d => 'leadgen/landbouw/pc_' + d + '.json';
+  const md5 = t => require('crypto').createHash('md5').update(t).digest('hex');
+  const deelVan = p => (String(p.pc || p.k || '').replace(/\D/g, '').slice(0, 2) || 'xx');
+  const HASH = {}; let opslagFout = null;
   async function laad() {
     if (DATA) return DATA; if (geladen) return geladen;
-    geladen = (async () => { try { DATA = JSON.parse(await deps.download(PAD, true)); } catch (e) { DATA = null; } if (DATA && !DATA.tegels) DATA.tegels = {}; geladen = null; return DATA; })();
+    geladen = (async () => {
+      try { const I = JSON.parse(await deps.download(IDX, true)), pl = {};
+        for (const d of (I.delen || [])) { const t = await deps.download(DEEL(d), true); HASH[d] = md5(t); Object.assign(pl, JSON.parse(t)); }
+        delete I.delen; DATA = Object.assign(I, { plekken: pl });
+      } catch (e) { DATA = null; try { DATA = JSON.parse(await deps.download(PAD, true)); } catch (e2) { DATA = null; } }   // oude vorm (v2.0/2.1)
+      if (DATA && !DATA.tegels) DATA.tegels = {}; geladen = null; return DATA; })();
     return geladen;
   }
   async function bewaar(dwing) {
-    if (!DATA || (!vuil && !dwing)) return; if (!dwing && Date.now() - laatsteSave < 180000) return;
+    if (!DATA || (!vuil && !dwing)) return true; if (!dwing && Date.now() - laatsteSave < 180000) return true;
     vuil = false; laatsteSave = Date.now(); DATA.bewaard = Date.now();
-    try { await deps.upload(Buffer.from(JSON.stringify(DATA), 'utf8').toString('base64'), 'application/json', PAD); }
-    catch (e) { vuil = true; console.warn('[leadgen-landbouw] bewaren:', e.message); }
+    const per = {}; for (const p of Object.values(DATA.plekken)) { const d = deelVan(p); (per[d] = per[d] || {})[p.k] = p; }
+    let fout = null;
+    for (const d of Object.keys(per)) { const t = JSON.stringify(per[d]), h = md5(t); if (HASH[d] === h) continue;
+      try { await deps.upload(Buffer.from(t, 'utf8').toString('base64'), 'application/json', DEEL(d)); HASH[d] = h; } catch (e) { fout = e; } }
+    const { plekken, ...kop } = DATA; const ti = JSON.stringify(Object.assign({}, kop, { delen: Object.keys(per).sort(), aantal: Object.keys(plekken).length })), hi = md5(ti);
+    if (HASH._idx !== hi) { try { await deps.upload(Buffer.from(ti, 'utf8').toString('base64'), 'application/json', IDX); HASH._idx = hi; } catch (e) { fout = e; } }
+    if (fout) { vuil = true; opslagFout = 'opslag: ' + fout.message; console.warn('[leadgen-landbouw] bewaren:', fout.message); return false; }
+    opslagFout = null; return true;
   }
   async function gebruiker(req, res, mgr) {
     if (uit()) { res.status(503).json({ ok: false, error: 'uitgeschakeld' }); return null; }
@@ -219,7 +238,7 @@ module.exports = function mountLeadgenLandbouw(app, deps) {
   function stand() {
     if (!DATA) return { status: 'geen' };
     const P = Object.values(DATA.plekken), g = P.filter(p => p.lat);
-    return { status: TAAK.loopt || TAAK.opnieuw ? 'bezig' : 'klaar', fase: TAAK.fase || null, fout: TAAK.fout, bron: DATA.bron, kbo_datum: DATA.kbo_datum || null, geimporteerd: DATA.ts,
+    return { status: TAAK.loopt || TAAK.opnieuw ? 'bezig' : 'klaar', fase: TAAK.fase || null, fout: opslagFout || TAAK.fout, bron: DATA.bron, kbo_datum: DATA.kbo_datum || null, geimporteerd: DATA.ts,
       plekken: P.length, op_kaart: g.length, geen_adres: P.filter(p => p.geo === 'nee').length, percelen_klaar: g.filter(p => p.ha != null).length, pv_klaar: P.filter(p => p.pv).length, pv_te_doen: g.filter(pvTeDoen).length, pv_onzeker: P.filter(p => p.pv && p.pv.pv === 'onzeker').length };
   }
   function dichtsteCabine(p) {
@@ -249,10 +268,10 @@ module.exports = function mountLeadgenLandbouw(app, deps) {
       const weg = Object.keys(oud).filter(k => !N[k]).length;
       const m = String(b.bron || '').match(/(\d{4}-\d{2}-\d{2})/);
       DATA = { versie: VERSIE, bron: String(b.bron || 'kbo').slice(0, 120), kbo_datum: m ? m[1] : null, ts: Date.now(), door: u.email || null, tegels: (DATA && DATA.tegels) || {}, plekken: N };
-      vuil = true; await bewaar(true);
+      vuil = true; const bewaard = await bewaar(true);
       if (TAAK.loopt) { TAAK.stop = true; TAAK.opnieuw = true; } else setImmediate(taak);
       console.log('[leadgen-landbouw] KBO-extract', DATA.bron, n, 'adressen; nieuw', nieuw, 'weg', weg);
-      res.json({ ok: true, adressen: n, nieuw, behouden, weg });
+      res.json({ ok: true, adressen: n, nieuw, behouden, weg, bewaard, opslag_fout: bewaard ? null : opslagFout });
     } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
   });
   app.post('/api/leadgen/landbouw/taak', async (req, res) => {
