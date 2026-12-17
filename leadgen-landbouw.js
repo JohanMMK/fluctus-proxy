@@ -1,5 +1,6 @@
 'use strict';
 // ─── LEAD GENERATOR — LANDBOUWBEDRIJVEN VLAANDEREN (module leadgen-landbouw.js) ─────────────────────────────────────────
+// v2.1.0 (17-12): geocode in rondes (tijdelijke fouten), luchtfoto 4 × 4 tegels + duidelijkere vraag, «onzeker» uit v2.0 één keer opnieuw.
 // v2.0.0 (Johan 17-12-2026): vaste, PERMANENT bewaarde laag «🚜 Landbouwbedrijven» op basis van de KBO OPEN DATA.
 //   Basis = het kleine extract «landbouw_vlaanderen_kbo_<datum>.csv» (vestigingen met hoofdactiviteit NACE 01 in Vlaanderen,
 //   gemaakt uit de KBO-zip op de Mac van Johan; de zip zelf komt nooit op de server). Opladen via de gemeentekaart (enkel managers).
@@ -20,7 +21,7 @@
 //   MS/LS: dichtste cabine uit data/cabines.json (Fluvius-capaciteitskaart) ≤ 60 m, of een OSM-transformator ≤ 40 m — SCHATTING.
 // Opslag: bucket leadgen/landbouw/vlaanderen.json. ENV: LEADGEN_LANDBOUW=0 (module uit), LEADGEN_LANDBOUW_AUTO=0 (niet vanzelf
 //   hervatten), LEADGEN_LANDBOUW_PV_MAAND (max. luchtfoto-beoordelingen per maand, standaard 40000), LEADGEN_PV_MODEL (standaard claude-haiku-5-5).
-const VERSIE = '2.0.0';
+const VERSIE = '2.1.0';
 const APP_ID = 'gemeenteplan';
 const PAD = 'leadgen/landbouw/vlaanderen.json';
 const GEO_URL = 'https://geo.api.vlaanderen.be/geolocation/v4/Location';
@@ -152,13 +153,15 @@ module.exports = function mountLeadgenLandbouw(app, deps) {
     const k = process.env.ANTHROPIC_API_KEY; if (!k) return { pv: 'onbekend', opm: 'geen AI-sleutel' };
     const nu = new Date().toISOString().slice(0, 7); if (PVTEL.maand !== nu) { PVTEL.maand = nu; PVTEL.n = 0; }
     if (PVTEL.n >= pvMax()) return null;   // maandlimiet: later opnieuw
-    const z = 19, t = tegelZ(p.lat, p.lng, z), x0 = Math.floor(t.x) - 1, y0 = Math.floor(t.y) - 1, beelden = [];
-    for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) {
+    const z = 19, t = tegelZ(p.lat, p.lng, z), x0 = Math.round(t.x) - 2, y0 = Math.round(t.y) - 2, beelden = [];   // v2.1.0: 4 × 4 tegels (± 190 m) — het adrespunt ligt vaak aan de straat, de stallen erachter
+    for (let dy = 0; dy < 4; dy++) for (let dx = 0; dx < 4; dx++) {
       try { const r = await metTimeout(doFetch(WMTS(z, x0 + dx, y0 + dy)), 15000); if (!r.ok) throw new Error('HTTP ' + r.status);
         beelden.push({ type: 'image', source: { type: 'base64', media_type: (r.headers.get('content-type') || 'image/png').split(';')[0], data: Buffer.from(await r.arrayBuffer()).toString('base64') } }); }
       catch (e) { return { pv: 'onbekend', opm: 'luchtfoto niet geladen' }; } }
-    const vraag = 'Dit zijn 9 luchtfototegels (3 rijen van 3, van links naar rechts en van boven naar onder; samen ± 145 × 145 m) rond een adres van een landbouwbedrijf in Vlaanderen; het adres ligt in het midden. ' +
-      'Liggen er zonnepanelen (PV) op de daken van de gebouwen rond het midden, of op de grond ernaast? Zonnepanelen zijn donkerblauwe/zwarte rechthoekige vlakken met een regelmatig raster. ' +
+    const vraag = 'Dit zijn 16 luchtfototegels (4 rijen van 4, van links naar rechts en van boven naar onder; samen een scherpe luchtfoto van ± 190 × 190 m, ± 0,2 m per pixel) rond het adres van een landbouwbedrijf in Vlaanderen. ' +
+      'Het adrespunt ligt in het midden, vaak aan de straat; de stallen, loodsen of serres van het bedrijf kunnen er ook achter of naast liggen. ' +
+      'Liggen er zonnepanelen (PV) op de daken van die bedrijfsgebouwen of woning, of op de grond ernaast? Zonnepanelen zijn donkerblauwe/zwarte rechthoekige vlakken met een regelmatig raster van panelen, vaak in rijen over een dakhelft. ' +
+      'Antwoord «ja» zodra je op minstens één dak van het bedrijf een duidelijk paneelraster ziet (ook als een ander dak er geen heeft); «nee» als de daken goed zichtbaar zijn en er geen panelen op liggen; «onzeker» enkel als je het echt niet kan zien (wolken, schaduw, gebouwen buiten beeld). ' +
       'Antwoord ENKEL met JSON: {"pv":"ja"|"nee"|"onzeker","m2":<geschatte oppervlakte panelen in m², 0 als geen>,"stallen":<true als er grote stallen/loodsen/serres staan>,"opm":"<max 12 woorden>"}';
     try { PVTEL.n++;
       const r = await metTimeout(doFetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': k, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
@@ -169,9 +172,11 @@ module.exports = function mountLeadgenLandbouw(app, deps) {
         return { pv: 'onbekend', opm: 'AI: HTTP ' + r.status }; }
       const j = await r.json(), tx = ((j.content || []).find(c => c.type === 'text') || {}).text || '', m = tx.match(/\{[\s\S]*\}/); const o = m ? JSON.parse(m[0]) : {};
       const pv = ['ja', 'nee', 'onzeker'].includes(o.pv) ? o.pv : 'onzeker', m2 = Math.max(0, Math.round(+o.m2 || 0));
-      return { pv, m2: pv === 'ja' ? m2 : 0, kwp: pv === 'ja' && m2 > 0 ? Math.round(m2 * 0.2) : null, stallen: o.stallen === true, opm: String(o.opm || '').slice(0, 120), model: j.model || pvModel(), ts: Date.now() };
+      return { pv, m2: pv === 'ja' ? m2 : 0, kwp: pv === 'ja' && m2 > 0 ? Math.round(m2 * 0.2) : null, stallen: o.stallen === true, opm: String(o.opm || '').slice(0, 120), model: j.model || pvModel(), v: 2, ts: Date.now() };
     } catch (e) { return null; }
   }
+  // v2.1.0: PV opnieuw bekijken als het eerste oordeel «onzeker» was (9 tegels, voorzichtige vraag) — één keer, met 16 tegels en een duidelijkere vraag
+  const pvTeDoen = p => !p.dienst && (!p.pv || (p.pv.pv === 'onzeker' && (p.pv.v || 1) < 2));
   async function parallel(items, n, fn) { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < items.length && !TAAK.stop) { const x = items[i++]; try { await fn(x); } catch (e) {} } })); }
 
   // ── de achtergrondtaak
@@ -188,12 +193,14 @@ module.exports = function mountLeadgenLandbouw(app, deps) {
       await laad(); if (!DATA) { TAAK.fase = 'geen gegevens'; return; }
       const alle = () => Object.values(DATA.plekken);
       // 1. geocode
-      let te = alle().filter(p => !p.geo);
-      while (te.length && !TAAK.stop) { const blok = te.splice(0, 60); TAAK.fase = 'adressen op de kaart (' + (alle().filter(p => p.geo).length) + '/' + alle().length + ')';
-        await parallel(blok, 4, geocode); vuil = true; await bewaar(); }
+      // v2.1.0: meerdere rondes — adressen met een tijdelijke fout (time-out, drukte) komen terug tot 3 pogingen (daarna «nee»)
+      for (let ronde = 0; ronde < 4 && !TAAK.stop; ronde++) {
+        let te = alle().filter(p => !p.geo); if (!te.length) break; if (ronde) await sleep(30000);
+        while (te.length && !TAAK.stop) { const blok = te.splice(0, 60); TAAK.fase = 'adressen op de kaart (' + (alle().filter(p => p.geo).length) + '/' + alle().length + (ronde ? ', ronde ' + (ronde + 1) : '') + ')';
+          await parallel(blok, ronde ? 2 : 4, geocode); vuil = true; await bewaar(); } }
       // 2+3. per tegel: OSM + percelen, dan PV
       while (!TAAK.stop) {
-        const perT = {}; for (const p of alle()) if (p.lat && (!DATA.tegels[p.t = tegelVan(p.lat, p.lng)] || (!p.pv && !p.dienst))) (perT[p.t] = perT[p.t] || []).push(p);
+        const perT = {}; for (const p of alle()) if (p.lat && (!DATA.tegels[p.t = tegelVan(p.lat, p.lng)] || pvTeDoen(p))) (perT[p.t] = perT[p.t] || []).push(p);
         const open = Object.keys(perT).sort(); if (!open.length) break;
         const tk = volgendeTegel(open), plek = perT[tk];
         TAAK.fase = 'percelen, erven en PV (' + Object.keys(DATA.tegels).length + ' kaartvakken klaar, ' + open.length + ' te gaan)';
@@ -201,7 +208,7 @@ module.exports = function mountLeadgenLandbouw(app, deps) {
           catch (e) { TAAK.fout = tk + ': ' + e.message; TF[tk] = (TF[tk] || 0) + 1;
             if (TF[tk] >= 3) { DATA.tegels[tk] = -1; plek.forEach(p => { if (p.ha == null) { p.ha = 0; p.perc_fout = true; } }); vuil = true; } else { await sleep(30000); continue; } } }
         let uitgesteld = 0;
-        await parallel(plek.filter(p => !p.pv && !p.dienst), 3, async p => { const r = await pvFoto(p); if (r) { p.pv = r; vuil = true; } else uitgesteld++; });
+        await parallel(plek.filter(pvTeDoen), 3, async p => { const r = await pvFoto(p); if (r) { p.pv = r; vuil = true; } else uitgesteld++; });
         if (uitgesteld) { await bewaar(true); TAAK.fase = 'gepauzeerd (AI-limiet of drukte)'; if (PVTEL.n >= pvMax()) break; await sleep(60000); }
         await bewaar(); await sleep(1000);
       }
@@ -213,7 +220,7 @@ module.exports = function mountLeadgenLandbouw(app, deps) {
     if (!DATA) return { status: 'geen' };
     const P = Object.values(DATA.plekken), g = P.filter(p => p.lat);
     return { status: TAAK.loopt || TAAK.opnieuw ? 'bezig' : 'klaar', fase: TAAK.fase || null, fout: TAAK.fout, bron: DATA.bron, kbo_datum: DATA.kbo_datum || null, geimporteerd: DATA.ts,
-      plekken: P.length, op_kaart: g.length, geen_adres: P.filter(p => p.geo === 'nee').length, percelen_klaar: g.filter(p => p.ha != null).length, pv_klaar: P.filter(p => p.pv).length, pv_te_doen: g.filter(p => !p.pv && !p.dienst).length };
+      plekken: P.length, op_kaart: g.length, geen_adres: P.filter(p => p.geo === 'nee').length, percelen_klaar: g.filter(p => p.ha != null).length, pv_klaar: P.filter(p => p.pv).length, pv_te_doen: g.filter(pvTeDoen).length, pv_onzeker: P.filter(p => p.pv && p.pv.pv === 'onzeker').length };
   }
   function dichtsteCabine(p) {
     const C = cabines(), la = Math.floor(p.lat * 100), lo = Math.floor(p.lng * 100); let best = null;
