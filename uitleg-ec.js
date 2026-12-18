@@ -76,7 +76,7 @@ function scherm(AB, pad, crop, url, mk, o = {}) {
     <div style="position:relative;width:${W}px;height:${H}px;overflow:hidden"><img src="${AB}/ec-img/${pad}.jpg" style="position:absolute;left:${-Math.round(cx * s)}px;top:${-Math.round(cy * s)}px;width:${Math.round(bw * s)}px;height:${Math.round(bh * s)}px;max-width:none"></div>${m}</div>`;
 }
 
-function beelden({ AB, qr, link, lang }) {   // v1.14.0: lang = nl | fr | en (vertaallaag uitleg-i18n.js + woordenboek uitleg-ec-tr.js)
+function beelden({ AB, qr, link, lang }) {   // v1.14.0: lang = nl | fr | en (18-12: + de) (vertaallaag uitleg-i18n.js + woordenboek uitleg-ec-tr.js)
   const LINK = link || 'https://www.energie-compas.eu/bezoek', LINK_T = LINK.replace(/^https?:\/\/(www\.)?/, '').replace(/\?.*$/, '');   // v1.14.0: ?lang= enkel in de QR
   // v1.12.0: wat er in de Lead Generator klaarstaat (01-12-2026). Parkings = som «Laadpleinen» over alle gemeenten in de Lead Generator;
   // cabines = data/cabines.json (Fluvius, restcapaciteit); doelgroeplagen = scholen 7.897 + zorg 2.133 + sportclubs 1.632 + opdrachtencentrale 1.581.
@@ -222,7 +222,7 @@ function beelden({ AB, qr, link, lang }) {   // v1.14.0: lang = nl | fr | en (ve
         <div style="font-size:17px;color:#cdd6e3;margin-top:18px;line-height:1.5">Scan met uw iPhone of smartphone<br><span class="n" style="font-size:26px;font-weight:700;color:#fff">${LINK_T}</span></div><div style="font-size:13px;color:#9fb0c8;margin-top:16px;line-height:1.5">Offertes · sturing · intelligent ontkoppelbord · afspraken met leveranciers</div></div>
       <div style="text-align:center"><div style="background:#fff;border-radius:16px;padding:14px;width:236px;height:236px"><img src="${qr}" style="width:208px;height:208px;display:block"></div><div style="font-size:13px;color:#b9c4d6;margin-top:10px">Scan · Energie-Bezoek</div></div></div>
       <div style="position:absolute;left:54px;bottom:22px;font-size:11px;color:#8193ad;letter-spacing:.5px">Stem gegenereerd met AI · Fluctus.net CVSO</div>`, { AB, breed: BW, merk: false, css: '.pn{padding:40px 90px 50px 90px}' }) });
-  if (lang === 'fr' || lang === 'en') {
+  if (lang === 'fr' || lang === 'en' || lang === 'de') {   // v1.1.0 (18-12): + de
     const r = require('./uitleg-i18n.js').vertaalScenes(L, lang, require('./uitleg-ec-tr.js').W[lang]);
     if (r.ontbrekend.length) console.warn(`[uitleg-ec] ${lang}: ${r.ontbrekend.length} tekst(en) zonder vertaling:`, r.ontbrekend.slice(0, 10).join(' | '));
     beelden.ontbrekend = r.ontbrekend; return r.L;
