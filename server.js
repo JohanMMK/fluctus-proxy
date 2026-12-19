@@ -24019,11 +24019,12 @@ app.post('/api/ecs/offerte-sync', async (req, res) => {
     const nu = Date.now(), wie = { rol: 'manager', naam: _actieWie(u) || null, mail: String(u.email || '').toLowerCase() || null }, nieuw = !o;
     if (nieuw) {
       if (rec.offertes.length >= 10) return res.status(429).json({ ok: false, error: 'maximum 10 offertes per dossier' });
-      o = { id: 'off_' + nu.toString(36) + Math.random().toString(36).slice(2, 6), ts: nu, naam: 'Offerte ECS ' + (ref || ''), paden: [], door: wie, onzeker: [], opmerkingen: [] };
+      o = { id: 'off_' + nu.toString(36) + Math.random().toString(36).slice(2, 6), ts: nu, naam: 'Offerte ' + (data.installateur && data.installateur !== 'ECS-POWER' ? data.installateur + ' ' : 'ECS ') + (ref || ''), paden: [], door: wie, onzeker: [], opmerkingen: [] };
       rec.offertes.push(o);
     }
     if (o.aanvaard) return res.status(409).json({ ok: false, error: 'deze offerte is al aanvaard — maak een nieuw offertenummer' });
     o.data = data; o.ecs_tab = true; o.bevestigd = true; o.bevestigd_ts = nu; o.bevestigd_door = wie;
+    if (data.installateur && data.installateur !== 'ECS-POWER' && /^Offerte ECS /.test(String(o.naam || ''))) o.naam = String(o.naam).replace(/^Offerte ECS /, 'Offerte ' + data.installateur + ' ');   // 15.619.0
     if (typeof b.pdf_b64 === 'string' && b.pdf_b64.length > 1000) {
       if (b.pdf_b64.length > 16 * 1024 * 1024) return res.status(413).json({ ok: false, error: 'PDF te groot' });
       const nm = String(b.naam || ('Offerte-ECS-' + (ref || 'concept') + '.pdf')).replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80);
