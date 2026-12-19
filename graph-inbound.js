@@ -616,4 +616,30 @@ async function sendMailDossier(to, subject, htmlContent, opts) {
   return { ok: true, van: mbAdr, bijlagen: 0 };
 }
 function dossierMailbox() { return String(_env('GRAPH_MAILBOX') || '').trim(); }
-module.exports = { sendMailDossier, dossierMailbox, forwardLaatste, alleBijlagen, zoekBerichten, conversatieBerichten, bijlagenInfo, graphEnabled, getToken, fetchUnread, fetchRecent, getPdfAttachments, getProfielAttachments, getBody, markRead, moveToFolder, ensureFolder, moveToVerwerkt, mapBerichten, naarInbox, sendMail, createDraft, createReplyDraft, fluctusGraphEnabled, archiveerVerzonden, archiefMapId, ecsGraphEnabled, ecsMailbox, ecsLeesTest, ecsSendMail, ecsMailLijst, ecsMailLees, ecsBijlagenLijst, ecsBijlage };
+// 15.611.0 (Johan 19-12): ANTWOORDEN VANUIT EEN ECS-MAILBOX (bv. johan.konings@ecs-power.be) in dezelfde draad — createReplyAll,
+//   «html» bovenaan (boven het citaat). Enkel interne ontvangers (@ecs-power.be), anders wordt het concept verwijderd en geweigerd.
+//   opts.verstuur:true = meteen versturen; anders blijft het een concept in die mailbox.
+async function ecsAntwoord(mailbox, messageId, html, opts) {
+  const mb = encodeURIComponent(String(mailbox || ''));
+  const rc = await _g(`/users/${mb}/messages/${encodeURIComponent(messageId)}/createReplyAll`, { method: 'POST', body: '{}' }, 'ecs');
+  if (!rc.ok) throw new Error('Graph createReplyAll: HTTP ' + rc.status + ' ' + (await rc.text().catch(() => '')).slice(0, 200));
+  const d = await rc.json();
+  const adr = x => (x || []).map(r => String((r.emailAddress && r.emailAddress.address) || '').toLowerCase()).filter(Boolean);
+  const aan = adr(d.toRecipients), cc = adr(d.ccRecipients), eigen = String(mailbox || '').toLowerCase();
+  const extern = aan.concat(cc).filter(a => !/@ecs-power\.be$/.test(a));
+  if (extern.length) { await _g(`/users/${mb}/messages/${encodeURIComponent(d.id)}`, { method: 'DELETE' }, 'ecs').catch(() => {}); throw new Error('externe ontvanger(s): ' + extern.join(', ')); }
+  const oud = (d.body && d.body.content) || '', blok = _htmlNaarAscii(_geenEuroSymbool(String(html || '')));
+  const nieuw = /<body[^>]*>/i.test(oud) ? oud.replace(/<body([^>]*)>/i, (x) => x + blok) : (blok + oud);
+  const rp = await _g(`/users/${mb}/messages/${encodeURIComponent(d.id)}`, { method: 'PATCH', body: JSON.stringify({ body: { contentType: 'HTML', content: nieuw } }) }, 'ecs');
+  if (!rp.ok) throw new Error('Graph concept bijwerken: HTTP ' + rp.status + ' ' + (await rp.text().catch(() => '')).slice(0, 200));
+  const u = await rp.json();
+  let verstuurd = false;
+  if (opts && opts.verstuur) {
+    const rs = await _g(`/users/${mb}/messages/${encodeURIComponent(d.id)}/send`, { method: 'POST' }, 'ecs');
+    if (!rs.ok) throw new Error('Graph versturen: HTTP ' + rs.status + ' ' + (await rs.text().catch(() => '')).slice(0, 200));
+    verstuurd = true;
+  }
+  return { id: d.id, verstuurd, onderwerp: u.subject || d.subject || null, aan, cc: cc.filter(a => a !== eigen), van: eigen };
+}
+
+module.exports = { ecsAntwoord, sendMailDossier, dossierMailbox, forwardLaatste, alleBijlagen, zoekBerichten, conversatieBerichten, bijlagenInfo, graphEnabled, getToken, fetchUnread, fetchRecent, getPdfAttachments, getProfielAttachments, getBody, markRead, moveToFolder, ensureFolder, moveToVerwerkt, mapBerichten, naarInbox, sendMail, createDraft, createReplyDraft, fluctusGraphEnabled, archiveerVerzonden, archiefMapId, ecsGraphEnabled, ecsMailbox, ecsLeesTest, ecsSendMail, ecsMailLijst, ecsMailLees, ecsBijlagenLijst, ecsBijlage };
