@@ -14,7 +14,7 @@
  * beloofde besparing) en vergelijken die met wat onze studie voor deze klant toont.
  *
  * BELANGRIJK — verdienmodel-kader (anti-regressie): het Fluctus-verhaal is UITSLUITEND
- * energy arbitrage (spot day-ahead / intraday) + imbalance settlement (passieve respons).
+ * energy arbitrage (spot day-ahead) + imbalance settlement (passieve respons, indicatieve upside).
  * Geen enkele netbalanceringsdienst. De heranalyse benoemt de Fluctus-meerwaarde enkel in die termen.
  *
  * GEEN financieel advies: de heranalyse presenteert FEITEN + een vergelijking, en laat de
@@ -209,7 +209,7 @@ function bouwHeranalyse(offerte, studie) {
   const heeftBatterij = !!(offerte.batterij_kwh || offerte.batterij_kw) || (offerte.componenten || []).indexOf('batterij') >= 0;
   const geenSturingVermeld = !(offerte.opmerkingen || []).some(o => /dynamisch|sturing|spot|arbitrage|onbalans/i.test(o));
   if (heeftBatterij && geenSturingVermeld) {
-    meerwaarde.push('De offerte dimensioneert de hardware, maar vermeldt geen actieve marktsturing. Fluctus stuurt de batterij op de spotmarkt (day-ahead / intraday) en laat ze passief meebewegen met de onbalansprijs — dat is terugkerende opbrengst bovenop de installatie zelf.');
+    meerwaarde.push('De offerte dimensioneert de hardware, maar vermeldt geen actieve marktsturing. Fluctus stuurt de batterij op de day-ahead-markt — dat is terugkerende opbrengst bovenop de installatie zelf. Passief meebewegen met de onbalansprijs kan daar nog bij komen: dat tonen we als indicatie voor wie daarop wil sturen.');
   } else if (offerte.is_concurrent) {
     meerwaarde.push('Vergelijk niet alleen de installatieprijs: de Fluctus-aanpak voegt aan dezelfde hardware een verdienlaag toe via spotmarkt-arbitrage en passieve onbalansrespons.');
   }
