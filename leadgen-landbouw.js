@@ -1,5 +1,8 @@
 'use strict';
 // ─── LEAD GENERATOR — LANDBOUWBEDRIJVEN VLAANDEREN + WALLONIË (module leadgen-landbouw.js) ─────────────────────────────
+// v2.4.1 (20-12): FIX Waalse percelen — de SPW-dienst geeft geen centroid terug (returnCentroid wordt genegeerd) → alle percelen
+//   vielen weg (ha 0, geen type). Nu vereenvoudigde geometrie (maxAllowableOffset) en het midden zelf berekend. Waalse plekken met
+//   percelen van 2.4.0 (pw ontbreekt) worden één keer opnieuw gedaan; de PV-oordelen blijven.
 // v2.4.0 (Johan 20-12): WALLONIË als tweede gewest in dezelfde laag. Elke plek krijgt reg 'V' of 'W' (postcode 1300-1499 / 4000-7999 = W).
 //   Een KBO-extract vervangt enkel de plekken van ZIJN gewest(en): Wallonië opladen laat Vlaanderen staan (en omgekeerd).
 //   Wallonië gebruikt de diensten van de SPW (geoservices.wallonie.be, gratis): adres → ICAR-adrespunten; percelen → SIGEC
@@ -30,7 +33,7 @@
 //   MS/LS: dichtste cabine uit data/cabines.json (Fluvius-capaciteitskaart) ≤ 60 m, of een OSM-transformator ≤ 40 m — SCHATTING.
 // Opslag: bucket leadgen/landbouw/index.json + pc_<2 cijfers>.json (v2.2.0; vroeger vlaanderen.json). ENV: LEADGEN_LANDBOUW=0 (module uit), LEADGEN_LANDBOUW_AUTO=0 (niet vanzelf
 //   hervatten), LEADGEN_LANDBOUW_PV_MAAND (max. luchtfoto-beoordelingen per maand, standaard 40000), LEADGEN_PV_MODEL (standaard claude-haiku-5-5).
-const VERSIE = '2.4.0';
+const VERSIE = '2.4.1';
 const APP_ID = 'gemeenteplan';
 const PAD = 'leadgen/landbouw/vlaanderen.json';
 const GEO_URL = 'https://geo.api.vlaanderen.be/geolocation/v4/Location';
@@ -229,9 +232,11 @@ module.exports = function mountLeadgenLandbouw(app, deps) {
   async function percelenW(bb) {
     const L = await sigecLaag(), uit = [];
     for (let off = 0, n = 0; n < 30; n++, off += 2000) {
-      const j = await haalJson(`${L.url}?f=json&geometry=${bb.join(',')}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&returnCentroid=true&outSR=4326&resultOffset=${off}&resultRecordCount=2000`, {}, 40000);
+      const j = await haalJson(`${L.url}?f=json&geometry=${bb.join(',')}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=true&outSR=4326&maxAllowableOffset=0.0002&geometryPrecision=5&resultOffset=${off}&resultRecordCount=2000`, {}, 40000);
       if (j.error) throw new Error('SIGEC: ' + (j.error.message || 'fout'));
-      for (const f of (j.features || [])) { const a = f.attributes || {}, c = f.centroid; if (!c || !isFinite(c.x)) continue;
+      for (const f of (j.features || [])) { const a = f.attributes || {}; let c = f.centroid;
+        if (!c && f.geometry && f.geometry.rings && f.geometry.rings[0] && f.geometry.rings[0].length) { const r = f.geometry.rings[0]; let sx = 0, sy = 0; for (const q of r) { sx += q[0]; sy += q[1]; } c = { x: sx / r.length, y: sy / r.length }; }
+        if (!c || !isFinite(c.x)) continue;
         const teelt = a.CROP || a.GROUPE_CULT || a.CULT_NOM || '';
         uit.push({ lng: c.x, lat: c.y, ha: +a.DECLARED || +a.SURF_HA || 0, topo: teeltGroep(teelt), glas: /serre|glas|greenhouse/i.test((a.CULT_NOM || '') + ' ' + teelt) }); }
       if (!j.exceededTransferLimit || !(j.features || []).length) break;
@@ -253,7 +258,7 @@ module.exports = function mountLeadgenLandbouw(app, deps) {
       let ha = 0, glas = false; const topo = {};
       for (const q of P) { if (Math.abs(q.lat - p.lat) > 0.004 || Math.abs(q.lng - p.lng) > 0.006) continue; const d = afstand(p.lat, p.lng, q.lat, q.lng); if (d > 400) continue;
         ha += q.ha; if (q.glas) glas = true; if (d <= 250 && q.topo) topo[q.topo] = (topo[q.topo] || 0) + q.ha; }
-      p.ha = Math.round(ha * 10) / 10; p.type = Object.keys(topo).sort((a, b) => topo[b] - topo[a])[0] || null; p.glas = glas;
+      p.ha = Math.round(ha * 10) / 10; p.type = Object.keys(topo).sort((a, b) => topo[b] - topo[a])[0] || null; p.glas = glas; if ((p.reg || regVan(p.pc)) === 'W') p.pw = 2;
     }
   }
   // ── 3. PV op de luchtfoto
@@ -331,6 +336,8 @@ module.exports = function mountLeadgenLandbouw(app, deps) {
     try {
       await laad(); if (!DATA) { TAAK.fase = 'geen gegevens'; return; }
       const alle = () => Object.values(DATA.plekken);
+      // v2.4.1: Waalse percelen uit 2.4.0 (zonder centroid → leeg) opnieuw laten doen
+      { let n = 0; for (const p of alle()) if ((p.reg || regVan(p.pc)) === 'W' && p.lat && p.ha != null && p.pw !== 2) { p.ha = null; p.type = null; p.perc_fout = undefined; n++; } if (n) { vuil = true; console.log('[leadgen-landbouw] 2.4.1: Waalse percelen opnieuw voor', n, 'plekken'); } }
       // 1. geocode
       // v2.1.0: meerdere rondes — adressen met een tijdelijke fout (time-out, drukte) komen terug tot 3 pogingen (daarna «nee»)
       for (let ronde = 0; ronde < 4 && !TAAK.stop; ronde++) {
@@ -339,7 +346,7 @@ module.exports = function mountLeadgenLandbouw(app, deps) {
           await parallel(blok, ronde ? 2 : 4, geocode); vuil = true; await bewaar(); } }
       // 2+3. per tegel: OSM + percelen, dan PV
       while (!TAAK.stop) {
-        const perT = {}; for (const p of alle()) if (p.lat && (!DATA.tegels[p.t = tegelVan(p.lat, p.lng)] || pvTeDoen(p))) (perT[p.t] = perT[p.t] || []).push(p);
+        const perT = {}; for (const p of alle()) if (p.lat && (!DATA.tegels[p.t = tegelVan(p.lat, p.lng)] || pvTeDoen(p) || p.ha == null)) (perT[p.t] = perT[p.t] || []).push(p);
         const open = Object.keys(perT).sort(); if (!open.length) break;
         const tk = volgendeTegel(open), plek = perT[tk];
         TAAK.fase = 'percelen, erven en PV (' + Object.keys(DATA.tegels).length + ' kaartvakken klaar, ' + open.length + ' te gaan)';
