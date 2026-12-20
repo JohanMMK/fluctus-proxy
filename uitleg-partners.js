@@ -97,7 +97,7 @@ function beelden({ AB, qr }) {
   metGsm('Spoor energie: € per MWh', 'Voor de energieverkoper telt de prijs per megawattuur. Met zon op het dak en slim sturen zie je tijdens het bezoek hoeveel goedkoper de stroom wordt: hier van tweehonderddrieëntwintig naar honderdeenendertig euro. Dat is een gesprek over waarde, niet over een korting.',
     `<div class="ey">Spoor 1 · energie</div><h1 style="font-size:32px">De prijs per<br><em>megawattuur</em></h1>
       <div style="margin-top:22px"><div class="n" style="font-size:58px;font-weight:800;line-height:1;color:#4be08a">€ ${D.mwh1}</div><div style="font-size:15px;color:#cdd6e3;margin-top:8px">per MWh met zon en slim sturen · nu € ${D.mwh0} (−${D.mwhPct} %)</div></div>
-      ${regels('Een gesprek over waarde, niet over korting', 'Spot day-ahead en intraday, passief op de onbalans')}`,
+      ${regels('Een gesprek over waarde, niet over korting', 'Spot day-ahead; onbalans als indicatieve extra')}`,
     'raw-05-conclusie', [0.015, 0.095, 0.97, 0.085]);
 
   // 4 · Spoor laden
