@@ -1,5 +1,7 @@
 'use strict';
 // ─── ORES-MANDAAT (Wallonië) — module ores-mandaat.js ──────────────────────────────────────────────────────────────────────
+// v1.1.0 (Johan 20-12): pagina 1 = het ORIGINELE ORES-formulier (10/2026), ingevuld waar gepast (pdf-lib), handtekening in het blauw bij
+//   «Signature»; geen vermelding «signature électronique» in de PDF (het bewijs blijft in het dossier: L.getekend.audit). Pagina 2 = mandaat.
 // v1.0.0 (Johan 20-12-2026): kwartierdata van een Waalse aansluiting via het ORES-formulier «Demande d'accès aux données» + mandaat
 //   van de klant, DIGITAAL GETEKEND (route 1 uit het belplan):
 //   1. Compas › 🔧 Dossier › Meetprofiel: «✍️ ORES-mandaat laten tekenen» — formulier en mandaat vooraf ingevuld uit factuur en dossier
@@ -15,7 +17,7 @@
 //   GET  /api/ores-mandaat/:code                (publiek)          → gegevens om te tekenen
 //   POST /api/ores-mandaat/:code/teken          (publiek)          → getekende PDF, mail naar ORES
 // Opslag: rec.ores_mandaat = { links:[…], ontvangen:{ts,door}|null } op het dossier (lead).
-const VERSIE = '1.0.0';
+const VERSIE = '1.1.0';
 const ORES_AAN = 'info-tiers@ores.be';
 const TEST_AAN = 'johan@fluctus.net';
 const ECS = { naam: 'ECS-POWER', bv: 'Eurocontractor bv', bce: '0787.148.169', adres: 'Oudstrijderslaan 61 A, 8860 Lendelede', contact: 'Jan De Poorter', functie: 'Administrateur délégué', mail: 'dossiers@ecs-power.be', tel: '+32 (0)51 66 03 99' };
@@ -58,7 +60,7 @@ module.exports = function mountOresMandaat(app, d) {
     const vak = (l, w) => `<tr><th>${l}</th><td>${w ? esc(w) : '<span class="leeg">—</span>'}</td></tr>`;
     const ja = x => `<span class="cb">${x ? '☒' : '☐'}</span>`;
     const dag = S ? S.datum : new Date().toLocaleDateString('fr-BE', { timeZone: 'Europe/Brussels' });
-    const hand = S ? `<img class="hdt" src="${S.png}">` : '<div class="hdt leegh">signature électronique du client</div>';
+    const hand = S ? `<img class="hdt" src="${S.png}">` : '<div class="hdt leegh"></div>';
     return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>
 @page{size:A4;margin:16mm 16mm 18mm}body{font-family:Arial,Helvetica,sans-serif;font-size:9.6pt;color:#1d2733;line-height:1.4}
 h1{font-size:15pt;color:#08425F;margin:0 0 1mm}h2{font-size:10.6pt;color:#08425F;margin:5mm 0 1.5mm;border-bottom:1px solid #08425F;padding-bottom:.8mm;text-transform:uppercase;letter-spacing:.04em}
@@ -71,27 +73,56 @@ table.f td{padding:1.2mm 2mm;border-bottom:1px solid #e3e8ee;font-weight:bold}.l
 .teken .l{font-size:8pt;color:#5b6b7b}.hdt{height:24mm;max-width:100%;display:block;margin-top:1mm}.leegh{color:#b9c2cc;font-size:8pt;padding-top:8mm}
 .bewijs{margin-top:6mm;border:1px solid #cfd8e0;border-radius:2mm;padding:3mm;font-size:8pt;color:#3d4a57}.bewijs b{color:#08425F}
 </style></head><body>
-<div class="page"><div class="kop"><div><h1>Demande d'accès aux données</h1><div style="font-size:8.6pt;color:#5b6b7b">Formulaire ORES (version 10/2026), complété électroniquement par le demandeur</div></div>
-<div class="r">À renvoyer à : ${ORES_AAN}<br>avec une copie du mandat client</div></div>
-<h2>Identification du demandeur</h2><table class="f">${vak('Société', A.naam + (A.bv ? ' (' + A.bv + ')' : ''))}${vak('BCE', A.bce)}${vak('Adresse', A.adres)}${vak('Personne de contact', A.contact + (A.functie ? ', ' + A.functie : ''))}${vak('Adresse e-mail (réception des données)', A.mail)}${vak('Téléphone', A.tel)}${vak('Date', dag)}</table>
-<h2>Identification du client (titulaire du point d'accès)</h2><table class="f">${vak('Client', G.klant)}${vak('BCE', G.kbo)}${vak('Représenté par', G.naam + (G.functie ? ', ' + G.functie : ''))}${vak('Adresse e-mail', G.mail)}${vak('Téléphone', G.tel)}</table>
-<h2>Adresse concernée</h2><table class="f">${vak('Rue', G.straat)}${vak('N°', G.nr)}${vak('Boîte / appartement', G.bus)}${vak('Code postal', G.pc)}${vak('Localité', G.gemeente)}${vak('Code EAN (prélèvement)', G.ean)}${G.ean_inj ? vak('Code EAN (injection)', G.ean_inj) : ''}${vak('Numéro de compteur', G.meter)}</table>
-<h2>Demande — installation électrique</h2><div class="lst">
-<div>${ja(1)}Historique de consommation : courbe de charge quart-horaire, prélèvement et injection (au moins les 12 derniers mois, jusqu'à 3 ans si disponible)</div>
-<div>${ja(1)}Historique d'index</div><div>${ja(1)}Numéro de compteur, puissance de l'installation électrique, ampérage du compteur, transformateur d'intensité</div>
-<div>${ja(1)}Production et stockage : puissance, type d'installation, date de mise en service ou de modification</div>
-<div>${ja(1)}Fréquence et mois de relevé, source du dernier relevé, tension réseau</div></div>
-<p class="noot">Merci de transmettre les données à ${esc(A.mail)}, de préférence au format CSV ou Excel. Les données servent uniquement à l'étude et au dimensionnement d'une installation de stockage par batterie et/ou photovoltaïque pour le client. Chaque donnée peut être obtenue une fois par an.</p></div>
-<div class="mand"><div class="kop"><div><h1>Mandat — accès aux données de comptage</h1><div style="font-size:8.6pt;color:#5b6b7b">Annexe à la demande d'accès aux données (ORES)</div></div><div class="r">EAN ${esc(G.ean)}</div></div>
+<div class="mand"><div class="kop"><div><h1>Mandat client — accès aux données de comptage</h1><div style="font-size:8.6pt;color:#5b6b7b">Annexe à la «Demande d'accès aux données» (ORES)</div></div><div class="r">EAN ${esc(G.ean)}</div></div>
 <p>Le/la soussigné(e) <b>${esc(G.naam)}</b>${G.functie ? ', ' + esc(G.functie) : ''}, agissant au nom de <b>${esc(G.klant)}</b>${G.kbo ? ' (BCE ' + esc(G.kbo) + ')' : ''}, titulaire du point d'accès <b>EAN ${esc(G.ean)}</b>${G.meter ? ' (compteur ' + esc(G.meter) + ')' : ''}, situé ${esc(adres)},</p>
 <p>donne mandat à <b>${esc(A.naam)}</b>${A.bv ? ' (' + esc(A.bv) + (A.bce ? ', BCE ' + esc(A.bce) : '') + ')' : ''} pour demander et recevoir auprès d'ORES les données de comptage de ce point d'accès : les courbes de charge quart-horaires (prélèvement et injection), l'historique de consommation et d'index, et les caractéristiques techniques du raccordement et des installations de production et de stockage.</p>
 <p>Ces données sont utilisées uniquement pour étudier et dimensionner une installation de stockage par batterie et/ou photovoltaïque, et ne sont pas communiquées à des tiers. Le mandat est valable trois ans à compter de sa signature. Il peut être révoqué à tout moment par simple e-mail à ${esc(A.mail)}.</p>
 <div class="teken"><div><div class="l">Fait le</div><b>${esc(dag)}</b><div class="l" style="margin-top:3mm">Nom et fonction</div><b>${esc(G.naam)}${G.functie ? ', ' + esc(G.functie) : ''}</b></div>
-<div><div class="l">Signature du client${S ? ' (électronique)' : ''}</div>${hand}</div></div>
-${S ? `<div class="bewijs"><b>Signature électronique</b> — lien personnel envoyé à ${esc(S.audit.mail)} le ${esc(S.audit.link_tijd)} par ${esc(A.naam)}. Signé le ${esc(S.audit.tijd)} (Europe/Bruxelles), adresse IP ${esc(S.audit.ip)}, navigateur ${esc(String(S.audit.ua || '').slice(0, 120))}. Le client a coché «Je donne mon accord» avant de signer. Empreinte SHA-256 des données : ${esc(S.audit.hash)}.</div>` : ''}
+<div><div class="l">Signature du client</div>${hand}</div></div>
 </div></body></html>`;
   }
-  async function pdfVan(G, I, S) { return pdfRender('html', html(G, I, S)); }
+  // v1.1.0: pagina 1 = het ORIGINELE ORES-formulier (data/ores-demande-acces-10-2026.pdf), ingevuld op de juiste plaatsen; pagina 2 = mandaat.
+  const FORM_PAD = require('path').join(__dirname, 'data', 'ores-demande-acces-10-2026.pdf');
+  const WIN = s => String(s == null ? '' : s).replace(/[\u2010-\u2015]/g, '-').replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D«»]/g, '"').replace(/[^\x20-\x7E\xA0-\xFF]/g, '');
+  async function formulier(G, I, S) {
+    const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
+    const doc = await PDFDocument.load(require('fs').readFileSync(FORM_PAD)), pg = doc.getPages()[0], H = pg.getHeight();
+    const font = await doc.embedFont(StandardFonts.Helvetica), inkt = rgb(0.08, 0.13, 0.24);
+    const A = I.ecs ? ECS : { naam: I.naam, bce: '', contact: I.naam, mail: I.mail_dossier || '' };
+    // y in het formulier = vanaf boven (pdftotext); basislijn net boven de stippellijn
+    const tekst = (t, x, yOnder, max, size) => { t = WIN(t); if (!t) return; size = size || 9; let w = font.widthOfTextAtSize(t, size); while (max && w > max && size > 6) { size -= 0.5; w = font.widthOfTextAtSize(t, size); }
+      pg.drawText(t, { x, y: H - yOnder + 1.6, size, font, color: inkt }); };
+    const hokjes = (t, x0, n, stap, yOnder) => { const c = WIN(t).replace(/\s+/g, '').slice(0, n).split(''); c.forEach((ch, i) => { const w = font.widthOfTextAtSize(ch, 9); pg.drawText(ch, { x: x0 + i * stap + (stap - w) / 2, y: H - yOnder + 1.6, size: 9, font, color: inkt }); }); };
+    const kruis = (x0, yMidden) => { const z = 5.2, cx = x0 + 7.25, cy = H - yMidden; pg.drawLine({ start: { x: cx - z, y: cy - z }, end: { x: cx + z, y: cy + z }, thickness: 1.2, color: inkt }); pg.drawLine({ start: { x: cx - z, y: cy + z }, end: { x: cx + z, y: cy - z }, thickness: 1.2, color: inkt }); };
+    // demandeur
+    tekst(A.naam + (A.bv ? ' (' + A.bv + ')' : ''), 72, 174.7, 480); tekst(A.bce, 61, 192.8, 490);
+    tekst(A.contact + (A.functie ? ', ' + A.functie : '') + (A.tel ? ' - ' + A.tel : ''), 158, 218.1, 395); tekst(A.mail, 97, 235.9, 455);
+    // client
+    tekst(G.klant + (G.kbo ? ' - BCE ' + G.kbo : '') + (G.naam && G.naam !== G.klant ? ' - ' + G.naam + (G.functie ? ', ' + G.functie : '') : ''), 98, 293.8, 455);
+    const ean = String(G.ean || ''); hokjes(ean.startsWith('54144') ? ean.slice(5) : ean, ean.startsWith('54144') ? 85 + 5 * 14.17 : 85, ean.startsWith('54144') ? 13 : 18, 14.17, 315.5);
+    tekst(G.meter, 121, 339.8, 432); tekst(G.mail, 97, 357.9, 456);
+    // adresse concernée
+    tekst(G.straat, 59, 405.3, 270); hokjes(G.nr, 351.5, 4, 14.13, 405.3); hokjes(G.bus, 497.5, 4, 14.13, 405.3);
+    hokjes(G.pc, 90.5, 4, 14.13, 424.6); tekst(G.gemeente, 207, 424.6, 348);
+    // demande: alle elektriciteit + productie en opslag; gas leeg
+    for (const y of [490.3, 509.7, 529.0, 548.5]) kruis(40.5, y);
+    for (const y of [490.7, 510.1, 529.4]) { kruis(213.7, y); kruis(386.9, y); }
+    for (const x of [40.5, 213.7, 386.9]) kruis(x, 597.0);
+    // datum + handtekening (in het blauw, zoals getekend)
+    const dag = S ? S.datum : new Date().toLocaleDateString('fr-BE', { timeZone: 'Europe/Brussels' }).replace(/\//g, '/');
+    if (S) { tekst(dag, 62, 740.7, 150);
+      const png = await doc.embedPng(Buffer.from(String(S.png).split(',')[1], 'base64')), hMax = 40, wMax = 200; let w = png.width, h = png.height; const sc = Math.min(wMax / w, hMax / h); w *= sc; h *= sc;
+      pg.drawImage(png, { x: 352, y: H - 741 + 1, width: w, height: h }); }
+    return doc;
+  }
+  async function pdfVan(G, I, S) {
+    const { PDFDocument } = require('pdf-lib');
+    const doc = await formulier(G, I, S);
+    const mand = await PDFDocument.load(await pdfRender('html', html(G, I, S)));
+    for (const p of await doc.copyPages(mand, mand.getPageIndices())) doc.addPage(p);
+    doc.setTitle("Demande d'accès aux données - EAN " + (G.ean || '')); doc.setProducer(I.ecs ? 'ECS-POWER' : (I.naam || ''));
+    return Buffer.from(await doc.save());
+  }
   async function instInfo(rec) { const I = await instVanLead(rec); I.mail_dossier = I.ecs ? ECS.mail : (graph.dossierMailbox ? graph.dossierMailbox() : ''); return I; }
   // mail versturen volgens installateur (ECS-mailbox of dossier-mailbox); voorbeelddossier → testadres
   async function stuur(I, aan, onderwerp, body, opts) {

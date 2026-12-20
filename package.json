@@ -10,7 +10,8 @@
     "express": "^4.18.2",
     "compression": "^1.7.4",
     "puppeteer-core": "^23.11.1",
-    "qrcode": "^1.5.4"
+    "qrcode": "^1.5.4",
+    "pdf-lib": "^1.17.1"
   },
   "engines": {
     "node": ">=22"
