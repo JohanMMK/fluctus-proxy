@@ -15,11 +15,15 @@
 //   v1.2.0 (15-12, Johan): acties ook voor ANDEREN — de nota-lezer krijgt de collega's (zelfde bedrijf) mee en koppelt de naam op de nota
 //     aan een persoon (voor_email); anders naammatch op voor-/achternaam; geen (eenduidige) match = voor wie de foto nam, met de naam in de tekst.
 //     POST /api/bezoek/nota/actie { project_id, foto_id, nr, voor_email? | weg:true } → actie toewijzen aan een collega of schrappen.
+//   v1.3.0 (21-12, Johan): label «visitekaartje» — foto van een visitekaartje wordt gelezen (Claude vision) → rec.visitekaartjes[]
+//     { foto_id, ts, door, voornaam, naam, functie, gsm, tel, mail, bedrijf, adres, postcode, gemeente, btw, web, onzeker[] }.
+//     De app toont een voorstel; de gebruiker kiest wat naar «Bedrijf & contact» gaat (niets wordt hier automatisch overschreven).
+//     POST /api/bezoek/foto/lees { project_id, id, als:'visitekaartje' } leest ook een foto onder «Overig» als visitekaartje (label wordt visitekaartje).
 // ============================================================================
 'use strict';
-const VERSIE = '1.2.0';
+const VERSIE = '1.3.0';
 const LABELS = { gevel: 1, meterkast: 1, hoofdbord: 1, hoofdschakelaar: 1, voetpadkast: 1, cabine_buiten: 1, cabine_binnen: 1, transfo: 1, transfo_kenplaat: 1,
-  meetcel: 1, ls_bord: 1, dak: 1, parking: 1, trace: 1, pv_bestaand: 1, batterij_plaats: 1, overig: 1, nota: 1 };
+  meetcel: 1, ls_bord: 1, dak: 1, parking: 1, trace: 1, pv_bestaand: 1, batterij_plaats: 1, overig: 1, nota: 1, visitekaartje: 1 };
 const MAX_FOTOS = 400, MAX_BYTES = 6 * 1024 * 1024;
 
 module.exports = function (app, deps) {
@@ -108,6 +112,28 @@ module.exports = function (app, deps) {
       model };
   }
   // verslag + acties van één nota-foto in het dossier zetten (vervangt een vorige lezing van dezelfde foto)
+  // ---- v1.3.0: visitekaartje lezen (Claude vision) → contactgegevens
+  async function leesKaart(base64) {
+    const vraag = 'Dit is een foto van een VISITEKAARTJE (zakelijk kaartje) van een klant of contactpersoon, in België. Lees het zorgvuldig en geef ENKEL een JSON-object terug met deze sleutels: ' +
+      'leesbaar (true/false), voornaam, naam (familienaam), functie, gsm (mobiel nummer, begint in België meestal met 04), tel (vast nummer van het bedrijf), mail (persoonlijk e-mailadres; een algemeen adres zoals info@ zet je in mail_algemeen), mail_algemeen, ' +
+      'bedrijf (bedrijfsnaam), adres (straat en huisnummer), postcode, gemeente, btw (ondernemingsnummer zoals op de kaart), web (website), onzeker (lijst van korte opmerkingen over twijfelachtig gelezen tekens). ' +
+      'Gebruik null voor wat niet op de kaart staat. Niets verzinnen of aanvullen; schrijf telefoonnummers en adressen zoals ze op de kaart staan.';
+    const { tekst, model } = await vraagBeeld(base64, vraag, 1200);
+    const m = String(tekst || '').match(/\{[\s\S]*\}/); if (!m) return { leesbaar: false, onzeker: ['geen tekst gevonden op de foto'], model };
+    let o; try { o = JSON.parse(m[0]); } catch (e) { return { leesbaar: false, onzeker: ['antwoord niet leesbaar'], model }; }
+    const s = (v, n) => (v == null || v === '') ? null : String(v).replace(/\s+/g, ' ').trim().slice(0, n || 120) || null;
+    const mail = v => { const x = s(v, 120); return x && /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(x) ? x.toLowerCase() : null; };
+    const btw = (() => { const d = String(o.btw || '').replace(/\D/g, ''); return d.length === 9 ? '0' + d : (d.length === 10 ? d : null); })();
+    return { leesbaar: o.leesbaar !== false, voornaam: s(o.voornaam, 60), naam: s(o.naam, 80), functie: s(o.functie, 80), gsm: s(o.gsm, 40), tel: s(o.tel, 40),
+      mail: mail(o.mail), mail_algemeen: mail(o.mail_algemeen), bedrijf: s(o.bedrijf, 160), adres: s(o.adres, 160), postcode: s(o.postcode, 10), gemeente: s(o.gemeente, 80),
+      btw, web: s(o.web, 200), onzeker: Array.isArray(o.onzeker) ? o.onzeker.slice(0, 8).map(x => String(x).slice(0, 160)) : [], model };
+  }
+  function kaartInDossier(rec, f, k, u) {
+    const K = Object.assign({ foto_id: f.id, ts: Date.now(), door: String(u.email || '').toLowerCase() || null }, k);
+    rec.visitekaartjes = (Array.isArray(rec.visitekaartjes) ? rec.visitekaartjes : []).filter(x => x && x.foto_id !== f.id).concat([K]).slice(-20);
+    return K;
+  }
+
   function voorVan(a, personen, ik) {
     const P = Array.isArray(personen) ? personen : [];
     if (a.voor_email) { const p = P.find(x => x.email === a.voor_email); if (p) return { email: p.email, naam: p.naam, via: 'nota' }; }
@@ -165,9 +191,14 @@ module.exports = function (app, deps) {
         try { const P = deps.personen ? await deps.personen(u) : []; nota = notaInDossier(rec, f, await leesNota(data, ctxVan(rec), P), u, false, P); }
         catch (e) { console.warn('[bezoek-fotos] nota lezen:', e.message); nota = { foto_id: f.id, leesbaar: false, verslag: [], acties: [], gegevens: [], onzeker: ['lezen mislukt: ' + e.message.slice(0, 120)], fout: true }; }
       }
+      let kaart = null;
+      if (label === 'visitekaartje') {   // v1.3.0
+        try { kaart = kaartInDossier(rec, f, await leesKaart(data), u); }
+        catch (e) { console.warn('[bezoek-fotos] visitekaartje lezen:', e.message); kaart = { foto_id: f.id, leesbaar: false, onzeker: ['lezen mislukt: ' + e.message.slice(0, 120)], fout: true }; }
+      }
       deps.leadOpslaan(token, rec);
       console.log(`[bezoek-fotos] ${b.project_id} ${label} ${Math.round(f.bytes / 1024)} kB` + (kp ? ` · kenplaat uk ${kp.kortsluitspanning_pct} % · ${kp.vermogen_kva} kVA` : '') + (nota ? ` · nota ${nota.verslag.length} punten, ${nota.acties.length} acties` : ''));
-      res.json({ ok: true, versie: VERSIE, foto: await metUrl(f), kenplaat: kp ? rec.transfo_kenplaat : undefined, nota: nota || undefined });
+      res.json({ ok: true, versie: VERSIE, foto: await metUrl(f), kenplaat: kp ? rec.transfo_kenplaat : undefined, nota: nota || undefined, kaart: kaart || undefined });
     } catch (e) { fout(res, e, 'foto'); }
   });
 
@@ -177,7 +208,7 @@ module.exports = function (app, deps) {
       const { rec } = await deps.bzRec(u, req.query.project_id);
       const L = Array.isArray(rec.fotos) ? rec.fotos.filter(f => !f.weg) : [];
       res.set('Cache-Control', 'no-store');
-      res.json({ ok: true, versie: VERSIE, fotos: await Promise.all(L.map(metUrl)), kenplaat: rec.transfo_kenplaat || null, notas: Array.isArray(rec.bezoek_notas) ? rec.bezoek_notas : [],
+      res.json({ ok: true, versie: VERSIE, fotos: await Promise.all(L.map(metUrl)), kenplaat: rec.transfo_kenplaat || null, notas: Array.isArray(rec.bezoek_notas) ? rec.bezoek_notas : [], kaarten: Array.isArray(rec.visitekaartjes) ? rec.visitekaartjes : [],
         personen: (L.some(f => f.label === 'nota') && deps.personen) ? (await deps.personen(u)).map(p => ({ email: p.email, naam: p.naam })) : [] });
     } catch (e) { fout(res, e, 'fotos'); }
   });
@@ -188,6 +219,7 @@ module.exports = function (app, deps) {
       const b = req.body || {}, { token, rec } = await deps.bzRec(u, b.project_id);
       const f = (rec.fotos || []).find(x => x.id === b.id); if (!f) throw Object.assign(new Error('Foto niet gevonden.'), { status: 404 });
       f.weg = Date.now(); if (rec.transfo_kenplaat && rec.transfo_kenplaat.foto_id === f.id) rec.transfo_kenplaat = null;
+      if (Array.isArray(rec.visitekaartjes)) rec.visitekaartjes = rec.visitekaartjes.filter(x => x && x.foto_id !== f.id);   // v1.3.0
       if (f.label === 'nota') notaWeg(rec, f.id);   // v1.1.0: acties van die nota mee weg (het logboekregeltje blijft als historiek)
       deps.leadOpslaan(token, rec); res.json({ ok: true });
     } catch (e) { fout(res, e, 'foto/weg'); }
@@ -200,6 +232,9 @@ module.exports = function (app, deps) {
       const b = req.body || {}, { token, rec } = await deps.bzRec(u, b.project_id);
       const f = (rec.fotos || []).find(x => x.id === b.id && !x.weg); if (!f) throw Object.assign(new Error('Foto niet gevonden.'), { status: 404 });
       const bin = await deps.downloadBin(f.pad);
+      if (b.als === 'visitekaartje' || f.label === 'visitekaartje') {   // v1.3.0: ook een foto onder «Overig»
+        if (f.label !== 'visitekaartje' && f.label !== 'overig') throw Object.assign(new Error('Enkel een foto onder «Overig» kan als visitekaartje gelezen worden.'), { status: 400 });
+        f.label = 'visitekaartje'; const kaart = kaartInDossier(rec, f, await leesKaart(bin.toString('base64')), u); deps.leadOpslaan(token, rec); return res.json({ ok: true, kaart, foto: await metUrl(f) }); }
       if (f.label === 'nota') { const P = deps.personen ? await deps.personen(u) : []; const nota = notaInDossier(rec, f, await leesNota(bin.toString('base64'), ctxVan(rec), P), u, true, P); deps.leadOpslaan(token, rec); return res.json({ ok: true, nota }); }   // v1.1.0
       const kp = await leesKenplaat(bin.toString('base64')); kp.foto_id = f.id; kp.ts = Date.now();
       rec.transfo_kenplaat = kp; deps.leadOpslaan(token, rec); res.json({ ok: true, kenplaat: kp });
