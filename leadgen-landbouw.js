@@ -33,7 +33,7 @@
 //   MS/LS: dichtste cabine uit data/cabines.json (Fluvius-capaciteitskaart) ≤ 60 m, of een OSM-transformator ≤ 40 m — SCHATTING.
 // Opslag: bucket leadgen/landbouw/index.json + pc_<2 cijfers>.json (v2.2.0; vroeger vlaanderen.json). ENV: LEADGEN_LANDBOUW=0 (module uit), LEADGEN_LANDBOUW_AUTO=0 (niet vanzelf
 //   hervatten), LEADGEN_LANDBOUW_PV_MAAND (max. luchtfoto-beoordelingen per maand, standaard 40000), LEADGEN_PV_MODEL (standaard claude-haiku-5-5).
-const VERSIE = '2.4.1';
+const VERSIE = '2.4.2';   // 2.4.2 (21-12): mislukte AI-beoordelingen (HTTP 4xx, luchtfoto niet geladen) opnieuw, max. 3 pogingen; beeldtype uit de bytes; tegoed/limiet-400 = later opnieuw
 const APP_ID = 'gemeenteplan';
 const PAD = 'leadgen/landbouw/vlaanderen.json';
 const GEO_URL = 'https://geo.api.vlaanderen.be/geolocation/v4/Location';
@@ -281,22 +281,23 @@ module.exports = function mountLeadgenLandbouw(app, deps) {
     for (const n of L) {
       try { const r = await metTimeout(doFetch(`${SPW}${n}/MapServer/export?bbox=${bb}&bboxSR=4326&imageSR=3857&size=1024,1024&format=jpg&f=image`), 30000); if (!r.ok) continue;
         const buf = Buffer.from(await r.arrayBuffer()); if (buf.length < 50000) continue;   // leeg/wit beeld (buiten de dekking ± 30 kB) → vorige vlucht
-        return { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: buf.toString('base64') } }; } catch (e) {} }
+        const mt = (buf[0] === 0xFF && buf[1] === 0xD8) ? 'image/jpeg' : (buf[0] === 0x89 && buf[1] === 0x50) ? 'image/png' : null; if (!mt) continue;   // 2.4.2: geen beeld (foutmelding) → volgende vlucht
+        return { type: 'image', source: { type: 'base64', media_type: mt, data: buf.toString('base64') } }; } catch (e) {} }
     return null;
   }
   async function pvFoto(p) {
     const k = process.env.ANTHROPIC_API_KEY; if (!k) return { pv: 'onbekend', opm: 'geen AI-sleutel' };
     const nu = new Date().toISOString().slice(0, 7); if (PVTEL.maand !== nu) { PVTEL.maand = nu; PVTEL.n = 0; }
     if (PVTEL.n >= pvMax()) return null;   // maandlimiet: later opnieuw
-    const W = (p.reg || regVan(p.pc)) === 'W', beelden = [];
+    const W = (p.reg || regVan(p.pc)) === 'W', beelden = [], poging = ((p.pv && p.pv.pv === 'onbekend' && p.pv.poging) || 1) + (p.pv && p.pv.pv === 'onbekend' ? 1 : 0);
     if (W) {   // v2.4.0: Wallonië — één beeld van ± 190 × 190 m uit de nieuwste orthofoto van de SPW
-      const b = await orthoW(p); if (!b) return { pv: 'onbekend', opm: 'luchtfoto niet geladen' }; beelden.push(b);
+      const b = await orthoW(p); if (!b) return { pv: 'onbekend', opm: 'luchtfoto niet geladen', poging }; beelden.push(b);
     } else {
       const z = 19, t = tegelZ(p.lat, p.lng, z), x0 = Math.round(t.x) - 2, y0 = Math.round(t.y) - 2;   // v2.1.0: 4 × 4 tegels (± 190 m) — het adrespunt ligt vaak aan de straat, de stallen erachter
       for (let dy = 0; dy < 4; dy++) for (let dx = 0; dx < 4; dx++) {
         try { const r = await metTimeout(doFetch(WMTS(z, x0 + dx, y0 + dy)), 15000); if (!r.ok) throw new Error('HTTP ' + r.status);
           beelden.push({ type: 'image', source: { type: 'base64', media_type: (r.headers.get('content-type') || 'image/png').split(';')[0], data: Buffer.from(await r.arrayBuffer()).toString('base64') } }); }
-        catch (e) { return { pv: 'onbekend', opm: 'luchtfoto niet geladen' }; } }
+        catch (e) { return { pv: 'onbekend', opm: 'luchtfoto niet geladen', poging }; } }
     }
     const wie = (p.dienst ? 'een loonwerker (landbouwdiensten, met machineloodsen)' : 'een landbouwbedrijf') + (W ? ' in Wallonië' : ' in Vlaanderen');
     const vraag = (W ? 'Dit is een scherpe luchtfoto van ± 190 × 190 m (± 0,2 m per pixel, noorden boven) rond het adres van ' + wie + '. '
@@ -311,7 +312,9 @@ module.exports = function mountLeadgenLandbouw(app, deps) {
       if (r.status === 429 || r.status >= 500) return null;   // later opnieuw
       if (!r.ok) { const fb = await r.text().catch(() => '');
         if ((r.status === 400 || r.status === 404) && /model/i.test(fb) && !PVTEL.terug) { PVTEL.terug = true; console.warn('[leadgen-landbouw] model', pvModel(true), 'geweigerd → terugval', PV_TERUG); return null; }
-        return { pv: 'onbekend', opm: 'AI: HTTP ' + r.status }; }
+        if (/credit|balance|billing|rate.?limit|overloaded/i.test(fb)) return null;   // 2.4.2: tegoed of limiet → later opnieuw, niet als beoordeeld tellen
+        console.warn('[leadgen-landbouw] AI', r.status, (p.reg || regVan(p.pc)), String(fb).slice(0, 200));
+        return { pv: 'onbekend', opm: ('AI: HTTP ' + r.status + ' ' + String(fb).replace(/\s+/g, ' ').slice(0, 80)).trim(), poging }; }
       const j = await r.json(), tx = ((j.content || []).find(c => c.type === 'text') || {}).text || '', m = tx.match(/\{[\s\S]*\}/); const o = m ? JSON.parse(m[0]) : {};
       const pv = ['ja', 'nee', 'onzeker'].includes(o.pv) ? o.pv : 'onzeker', m2 = Math.max(0, Math.round(+o.m2 || 0));
       return { pv, m2: pv === 'ja' ? m2 : 0, kwp: pv === 'ja' && m2 > 0 ? Math.round(m2 * 0.2) : null, stallen: o.stallen === true, opm: String(o.opm || '').slice(0, 120), model: j.model || pvModel(), v: 2, ts: Date.now() };
@@ -320,7 +323,8 @@ module.exports = function mountLeadgenLandbouw(app, deps) {
   // v2.1.0: PV opnieuw bekijken als het eerste oordeel «onzeker» was (9 tegels, voorzichtige vraag) — één keer, met 16 tegels en een duidelijkere vraag
   // v2.4.0: loonwerkers krijgen de luchtfotocheck enkel met ENV LEADGEN_LANDBOUW_LOONWERK=1 (voorstel 2.3.0, nog niet beslist)
   const loonwerk = () => process.env.LEADGEN_LANDBOUW_LOONWERK === '1';
-  const pvTeDoen = p => (loonwerk() || !p.dienst) && (!p.pv || (p.pv.pv === 'onzeker' && (p.pv.v || 1) < 2));
+  const pvMislukt = f => f && f.pv === 'onbekend' && /^(AI: HTTP|luchtfoto niet geladen)/.test(f.opm || '') && (f.poging || 1) < 3;   // 2.4.2
+  const pvTeDoen = p => (loonwerk() || !p.dienst) && (!p.pv || (p.pv.pv === 'onzeker' && (p.pv.v || 1) < 2) || pvMislukt(p.pv));
   async function parallel(items, n, fn) { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < items.length && !TAAK.stop) { const x = items[i++]; try { await fn(x); } catch (e) {} } })); }
 
   // ── de achtergrondtaak
