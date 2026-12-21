@@ -17,7 +17,7 @@
 //   GET  /api/ores-mandaat/:code                (publiek)          → gegevens om te tekenen
 //   POST /api/ores-mandaat/:code/teken          (publiek)          → getekende PDF, mail naar ORES
 // Opslag: rec.ores_mandaat = { links:[…], ontvangen:{ts,door}|null } op het dossier (lead).
-const VERSIE = '1.1.0';
+const VERSIE = '1.2.0';
 const ORES_AAN = 'info-tiers@ores.be';
 const TEST_AAN = 'johan@fluctus.net';
 const ECS = { naam: 'ECS-POWER', bv: 'Eurocontractor bv', bce: '0787.148.169', adres: 'Oudstrijderslaan 61 A, 8860 Lendelede', contact: 'Jan De Poorter', functie: 'Administrateur délégué', mail: 'dossiers@ecs-power.be', tel: '+32 (0)51 66 03 99' };
@@ -47,10 +47,15 @@ module.exports = function mountOresMandaat(app, d) {
     return { klant: s('klant'), kbo: kboFmt(s('kbo', 30)), naam: s('naam', 100), functie: s('functie', 80), mail: s('mail', 120).toLowerCase(), tel: s('tel', 40),
       ean: eanFmt(g.ean).slice(0, 18), ean_inj: eanFmt(g.ean_inj).slice(0, 18), meter: s('meter', 40), straat: s('straat'), nr: s('nr', 20), bus: s('bus', 20), pc: s('pc', 8).replace(/\D/g, ''), gemeente: s('gemeente', 80),
       vermogen: s('vermogen', 40), lang: g.lang === 'nl' ? 'nl' : 'fr' }; }
+  // v1.2.0: aansluiting met aparte injectie-EAN → tweede ORES-formulier, één mandaat voor beide EAN's
+  const twee = G => /^\d{18}$/.test(G.ean_inj || '') && G.ean_inj !== G.ean;
+  const eanTekst = G => twee(G) ? `${G.ean} (prélèvement) et EAN ${G.ean_inj} (injection)` : G.ean;
+  const eanTekstNl = G => twee(G) ? `${G.ean} (afname) en EAN ${G.ean_inj} (injectie)` : G.ean;
   function fout(G) {
     if (!G.klant) return 'naam van de klant ontbreekt'; if (!G.naam) return 'naam van de ondertekenaar ontbreekt';
     if (!okMail(G.mail)) return 'geldig e-mailadres van de klant nodig (daar gaat de link naartoe)';
     if (!/^\d{18}$/.test(G.ean)) return 'EAN (18 cijfers) ontbreekt of is fout';
+    if (G.ean_inj && !/^\d{18}$/.test(G.ean_inj)) return 'EAN injectie moet 18 cijfers hebben (of leeg laten)';
     if (!G.straat || !G.pc || !G.gemeente) return 'adres van de aansluiting is onvolledig';
     return null; }
   // ── PDF: formulier «Demande d'accès aux données» + mandaat + bewijs (Frans, de taal van ORES)
@@ -73,9 +78,9 @@ table.f td{padding:1.2mm 2mm;border-bottom:1px solid #e3e8ee;font-weight:bold}.l
 .teken .l{font-size:8pt;color:#5b6b7b}.hdt{height:24mm;max-width:100%;display:block;margin-top:1mm}.leegh{color:#b9c2cc;font-size:8pt;padding-top:8mm}
 .bewijs{margin-top:6mm;border:1px solid #cfd8e0;border-radius:2mm;padding:3mm;font-size:8pt;color:#3d4a57}.bewijs b{color:#08425F}
 </style></head><body>
-<div class="mand"><div class="kop"><div><h1>Mandat client — accès aux données de comptage</h1><div style="font-size:8.6pt;color:#5b6b7b">Annexe à la «Demande d'accès aux données» (ORES)</div></div><div class="r">EAN ${esc(G.ean)}</div></div>
-<p>Le/la soussigné(e) <b>${esc(G.naam)}</b>${G.functie ? ', ' + esc(G.functie) : ''}, agissant au nom de <b>${esc(G.klant)}</b>${G.kbo ? ' (BCE ' + esc(G.kbo) + ')' : ''}, titulaire du point d'accès <b>EAN ${esc(G.ean)}</b>${G.meter ? ' (compteur ' + esc(G.meter) + ')' : ''}, situé ${esc(adres)},</p>
-<p>donne mandat à <b>${esc(A.naam)}</b>${A.bv ? ' (' + esc(A.bv) + (A.bce ? ', BCE ' + esc(A.bce) : '') + ')' : ''} pour demander et recevoir auprès d'ORES les données de comptage de ce point d'accès : les courbes de charge quart-horaires (prélèvement et injection), l'historique de consommation et d'index, et les caractéristiques techniques du raccordement et des installations de production et de stockage.</p>
+<div class="mand"><div class="kop"><div><h1>Mandat client — accès aux données de comptage</h1><div style="font-size:8.6pt;color:#5b6b7b">Annexe à la «Demande d'accès aux données» (ORES)</div></div><div class="r">EAN ${esc(G.ean)}${twee(G) ? '<br>EAN ' + esc(G.ean_inj) : ''}</div></div>
+<p>Le/la soussigné(e) <b>${esc(G.naam)}</b>${G.functie ? ', ' + esc(G.functie) : ''}, agissant au nom de <b>${esc(G.klant)}</b>${G.kbo ? ' (BCE ' + esc(G.kbo) + ')' : ''}, ${twee(G) ? 'titulaire des points d\'accès' : 'titulaire du point d\'accès'} <b>EAN ${esc(eanTekst(G))}</b>${G.meter ? ' (compteur ' + esc(G.meter) + ')' : ''}, situé ${esc(adres)},</p>
+<p>donne mandat à <b>${esc(A.naam)}</b>${A.bv ? ' (' + esc(A.bv) + (A.bce ? ', BCE ' + esc(A.bce) : '') + ')' : ''} pour demander et recevoir auprès d'ORES les données de comptage de ${twee(G) ? 'ces points d\'accès' : 'ce point d\'accès'} : les courbes de charge quart-horaires (prélèvement et injection), l'historique de consommation et d'index, et les caractéristiques techniques du raccordement et des installations de production et de stockage.</p>
 <p>Ces données sont utilisées uniquement pour étudier et dimensionner une installation de stockage par batterie et/ou photovoltaïque, et ne sont pas communiquées à des tiers. Le mandat est valable trois ans à compter de sa signature. Il peut être révoqué à tout moment par simple e-mail à ${esc(A.mail)}.</p>
 <div class="teken"><div><div class="l">Fait le</div><b>${esc(dag)}</b><div class="l" style="margin-top:3mm">Nom et fonction</div><b>${esc(G.naam)}${G.functie ? ', ' + esc(G.functie) : ''}</b></div>
 <div><div class="l">Signature du client</div>${hand}</div></div>
@@ -84,7 +89,7 @@ table.f td{padding:1.2mm 2mm;border-bottom:1px solid #e3e8ee;font-weight:bold}.l
   // v1.1.0: pagina 1 = het ORIGINELE ORES-formulier (data/ores-demande-acces-10-2026.pdf), ingevuld op de juiste plaatsen; pagina 2 = mandaat.
   const FORM_PAD = require('path').join(__dirname, 'data', 'ores-demande-acces-10-2026.pdf');
   const WIN = s => String(s == null ? '' : s).replace(/[\u2010-\u2015]/g, '-').replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D«»]/g, '"').replace(/[^\x20-\x7E\xA0-\xFF]/g, '');
-  async function formulier(G, I, S) {
+  async function formulier(G, I, S, eanArg, label) {
     const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
     const doc = await PDFDocument.load(require('fs').readFileSync(FORM_PAD)), pg = doc.getPages()[0], H = pg.getHeight();
     const font = await doc.embedFont(StandardFonts.Helvetica), inkt = rgb(0.08, 0.13, 0.24);
@@ -99,7 +104,7 @@ table.f td{padding:1.2mm 2mm;border-bottom:1px solid #e3e8ee;font-weight:bold}.l
     tekst(A.contact + (A.functie ? ', ' + A.functie : '') + (A.tel ? ' - ' + A.tel : ''), 158, 218.1, 395); tekst(A.mail, 97, 235.9, 455);
     // client
     tekst(G.klant + (G.kbo ? ' - BCE ' + G.kbo : '') + (G.naam && G.naam !== G.klant ? ' - ' + G.naam + (G.functie ? ', ' + G.functie : '') : ''), 98, 293.8, 455);
-    const ean = String(G.ean || ''); hokjes(ean.startsWith('54144') ? ean.slice(5) : ean, ean.startsWith('54144') ? 85 + 5 * 14.17 : 85, ean.startsWith('54144') ? 13 : 18, 14.17, 315.5);
+    const ean = String(eanArg || G.ean || ''); if (label) tekst(label, 85 + 18 * 14.17 + 6, 315.5, 120, 8); hokjes(ean.startsWith('54144') ? ean.slice(5) : ean, ean.startsWith('54144') ? 85 + 5 * 14.17 : 85, ean.startsWith('54144') ? 13 : 18, 14.17, 315.5);
     tekst(G.meter, 121, 339.8, 432); tekst(G.mail, 97, 357.9, 456);
     // adresse concernée
     tekst(G.straat, 59, 405.3, 270); hokjes(G.nr, 351.5, 4, 14.13, 405.3); hokjes(G.bus, 497.5, 4, 14.13, 405.3);
@@ -117,10 +122,11 @@ table.f td{padding:1.2mm 2mm;border-bottom:1px solid #e3e8ee;font-weight:bold}.l
   }
   async function pdfVan(G, I, S) {
     const { PDFDocument } = require('pdf-lib');
-    const doc = await formulier(G, I, S);
+    const doc = await formulier(G, I, S, G.ean, twee(G) ? '(prélèvement)' : '');
+    if (twee(G)) { const d2 = await formulier(G, I, S, G.ean_inj, '(injection)'); const [p2] = await doc.copyPages(d2, [0]); doc.insertPage(1, p2); }
     const mand = await PDFDocument.load(await pdfRender('html', html(G, I, S)));
     for (const p of await doc.copyPages(mand, mand.getPageIndices())) doc.addPage(p);
-    doc.setTitle("Demande d'accès aux données - EAN " + (G.ean || '')); doc.setProducer(I.ecs ? 'ECS-POWER' : (I.naam || ''));
+    doc.setTitle("Demande d'accès aux données - EAN " + (G.ean || '') + (twee(G) ? ' + ' + G.ean_inj : '')); doc.setProducer(I.ecs ? 'ECS-POWER' : (I.naam || ''));
     return Buffer.from(await doc.save());
   }
   async function instInfo(rec) { const I = await instVanLead(rec); I.mail_dossier = I.ecs ? ECS.mail : (graph.dossierMailbox ? graph.dossierMailbox() : ''); return I; }
@@ -162,15 +168,15 @@ table.f td{padding:1.2mm 2mm;border-bottom:1px solid #e3e8ee;font-weight:bold}.l
         const nl = G.lang === 'nl', aan = I.voorbeeld ? [TEST_AAN] : [G.mail];
         const sj = nl ? 'Uw akkoord voor toegang tot uw verbruiksgegevens (ORES)' : 'Votre accord pour l\'accès à vos données de consommation (ORES)';
         const t = nl
-          ? `<p>Geachte ${esc(G.naam)},</p><p>Voor de studie van uw batterij- en zonne-installatie hebben we het verbruik per kwartier van uw aansluiting nodig (EAN ${esc(G.ean)}, ${esc(G.straat)} ${esc(G.nr)}, ${esc(G.pc)} ${esc(G.gemeente)}). In Wallonië vragen we die op bij ORES, met uw akkoord.</p><p>Het formulier en het mandaat staan klaar, ingevuld met de gegevens van uw factuur. Controleer ze en teken digitaal, met uw vinger of de muis:</p><p><a href="${url}" style="display:inline-block;background:#08425F;color:#fff;padding:11px 20px;border-radius:22px;text-decoration:none;font-weight:bold">Gegevens controleren en tekenen</a></p><p>Na het tekenen sturen wij het naar ORES, met u in kopie. Het mandaat geldt drie jaar en u kunt het altijd intrekken met een mail aan ${esc(I.mail_dossier || ECS.mail)}. De link blijft 30 dagen geldig.</p>`
-          : `<p>Bonjour ${esc(G.naam)},</p><p>Pour l'étude de votre installation de batterie et de panneaux solaires, nous avons besoin de la consommation quart-horaire de votre raccordement (EAN ${esc(G.ean)}, ${esc(G.straat)} ${esc(G.nr)}, ${esc(G.pc)} ${esc(G.gemeente)}). En Wallonie, nous la demandons à ORES, avec votre accord.</p><p>Le formulaire et le mandat sont prêts, complétés avec les données de votre facture. Vérifiez-les et signez électroniquement, avec le doigt ou la souris :</p><p><a href="${url}" style="display:inline-block;background:#08425F;color:#fff;padding:11px 20px;border-radius:22px;text-decoration:none;font-weight:bold">Vérifier et signer</a></p><p>Après signature, nous l'envoyons à ORES, avec vous en copie. Le mandat est valable trois ans et vous pouvez le révoquer à tout moment par e-mail à ${esc(I.mail_dossier || ECS.mail)}. Le lien reste valable 30 jours.</p>`;
+          ? `<p>Geachte ${esc(G.naam)},</p><p>Voor de studie van uw batterij- en zonne-installatie hebben we het verbruik per kwartier van uw aansluiting nodig (EAN ${esc(eanTekstNl(G))}, ${esc(G.straat)} ${esc(G.nr)}, ${esc(G.pc)} ${esc(G.gemeente)}). In Wallonië vragen we die op bij ORES, met uw akkoord.</p><p>${twee(G) ? 'De twee formulieren (afname en injectie) en het mandaat staan klaar' : 'Het formulier en het mandaat staan klaar'}, ingevuld met de gegevens van uw factuur. Controleer ze en teken digitaal, met uw vinger of de muis:</p><p><a href="${url}" style="display:inline-block;background:#08425F;color:#fff;padding:11px 20px;border-radius:22px;text-decoration:none;font-weight:bold">Gegevens controleren en tekenen</a></p><p>Na het tekenen sturen wij het naar ORES, met u in kopie. Het mandaat geldt drie jaar en u kunt het altijd intrekken met een mail aan ${esc(I.mail_dossier || ECS.mail)}. De link blijft 30 dagen geldig.</p>`
+          : `<p>Bonjour ${esc(G.naam)},</p><p>Pour l'étude de votre installation de batterie et de panneaux solaires, nous avons besoin de la consommation quart-horaire de votre raccordement (EAN ${esc(eanTekst(G))}, ${esc(G.straat)} ${esc(G.nr)}, ${esc(G.pc)} ${esc(G.gemeente)}). En Wallonie, nous la demandons à ORES, avec votre accord.</p><p>${twee(G) ? 'Les deux formulaires (prélèvement et injection) et le mandat sont prêts' : 'Le formulaire et le mandat sont prêts'}, complétés avec les données de votre facture. Vérifiez-les et signez électroniquement, avec le doigt ou la souris :</p><p><a href="${url}" style="display:inline-block;background:#08425F;color:#fff;padding:11px 20px;border-radius:22px;text-decoration:none;font-weight:bold">Vérifier et signer</a></p><p>Après signature, nous l'envoyons à ORES, avec vous en copie. Le mandat est valable trois ans et vous pouvez le révoquer à tout moment par e-mail à ${esc(I.mail_dossier || ECS.mail)}. Le lien reste valable 30 jours.</p>`;
         const body = `<div style="font-family:Helvetica,Arial,sans-serif;font-size:14px;line-height:1.55;color:#26323F">${t}</div>`;
         try { const r = await stuur(I, aan, sj, body, { taal: nl ? 'nl' : 'fr', bcc: I.ecs && !I.voorbeeld ? [TEST_AAN] : undefined });
           gemaild = { ts: Date.now(), aan: aan[0], van: (r && r.van) || null }; L.gemaild = gemaild;
           try { mailLog(rec, { richting: 'uit', van: (r && r.van) || '', aan, onderwerp: sj, tekst: (nl ? 'Link ORES-mandaat' : 'Lien mandat ORES'), mailbox: (r && r.van) || '', bron: 'ores-mandaat', door: wie.naam }); } catch (e) {} }
         catch (e) { console.error('[ores-mandaat] mail klant', e.message); return res.status(502).json({ ok: false, error: 'link gemaakt maar de mail kon niet vertrekken: ' + e.message, url }); }
       }
-      lbNoteer(rec, `✍️ ORES-mandaat klaargezet voor EAN ${G.ean}${gemaild ? ' — link gemaild naar ' + masker(gemaild.aan) : ' — link gekopieerd'}`, wie);
+      lbNoteer(rec, `✍️ ORES-mandaat klaargezet voor EAN ${eanTekstNl(G)}${gemaild ? ' — link gemaild naar ' + masker(gemaild.aan) : ' — link gekopieerd'}`, wie);
       try { lbOpvolg(rec, { tekst: '✍️ Heeft de klant het ORES-mandaat getekend?', voor: { email: wie.mail, naam: wie.naam }, datum: lbVandaag(3), bron: 'ores-mandaat' }, wie); } catch (e) {}
       leadOpslaan(token, rec);
       res.json(Object.assign({ ok: true, url, gemaild }, uit(rec, token)));
@@ -181,7 +187,7 @@ table.f td{padding:1.2mm 2mm;border-bottom:1px solid #e3e8ee;font-weight:bold}.l
     const { token, rec, L } = zoek(req.params.code); if (!rec || !L) return res.status(404).json({ ok: false, error: 'link niet gevonden' });
     const st = status(L); if (st === 'open' && !L.geopend) { L.geopend = Date.now(); try { leadOpslaan(token, rec); } catch (e) {} }
     const I = await instInfo(rec);
-    res.json({ ok: true, status: st, lang: L.G.lang || 'fr', G: st === 'open' ? L.G : { klant: L.G.klant, ean: L.G.ean }, aanvrager: I.ecs ? { naam: ECS.naam, bv: ECS.bv, mail: ECS.mail, ecs: true } : { naam: I.naam, mail: I.mail_dossier, ecs: false },
+    res.json({ ok: true, status: st, lang: L.G.lang || 'fr', G: st === 'open' ? L.G : { klant: L.G.klant, ean: L.G.ean, ean_inj: L.G.ean_inj || '' }, aanvrager: I.ecs ? { naam: ECS.naam, bv: ECS.bv, mail: ECS.mail, ecs: true } : { naam: I.naam, mail: I.mail_dossier, ecs: false },
       getekend: L.getekend ? { ts: L.getekend.ts, naam: L.getekend.naam } : null, vervalt: L.vervalt });
   });
   app.post('/api/ores-mandaat/:code/voorbeeld', async (req, res) => {
@@ -207,15 +213,15 @@ table.f td{padding:1.2mm 2mm;border-bottom:1px solid #e3e8ee;font-weight:bold}.l
       L.status = 'getekend'; L.getekend = { ts: nu, naam, functie: G.functie, audit }; L.handtekening = png;
       // naar ORES (of in testmodus enkel naar johan@fluctus.net)
       const test = !live() || !!I.voorbeeld, aan = test ? [TEST_AAN] : [ORES_AAN], cc = test ? undefined : [L.mail];
-      const sj = (test ? '[TEST — niet naar ORES] ' : '') + `Demande d'accès aux données — EAN ${G.ean} — ${G.klant}`;
-      const body = `<div style="font-family:Helvetica,Arial,sans-serif;font-size:14px;line-height:1.55;color:#26323F">${test ? '<p style="color:#B3261E"><b>TEST</b> — deze mail ging niet naar ORES (ENV ORES_LIVE staat niet op 1 of het is een voorbeelddossier). Live gaat ze naar ' + ORES_AAN + ', klant in kopie (' + esc(L.mail) + ').</p>' : ''}<p>Madame, Monsieur,</p><p>Veuillez trouver ci-joint le formulaire «Demande d'accès aux données» et le mandat signé par notre client <b>${esc(G.klant)}</b>${G.kbo ? ' (BCE ' + esc(G.kbo) + ')' : ''}, pour le point d'accès <b>EAN ${esc(G.ean)}</b>${G.meter ? ', compteur ' + esc(G.meter) : ''}, ${esc(G.straat)} ${esc(G.nr)}, ${esc(G.pc)} ${esc(G.gemeente)}.</p><p>Nous souhaitons recevoir la courbe de charge quart-horaire (prélèvement et injection) des 12 derniers mois au moins, jusqu'à trois ans si disponible, ainsi que l'historique d'index et les caractéristiques du raccordement. Merci de nous les transmettre à ${esc(I.mail_dossier || ECS.mail)}, de préférence au format CSV ou Excel.</p><p>Le client est en copie de ce message.</p><p>Avec nos remerciements,</p></div>`;
+      const sj = (test ? '[TEST — niet naar ORES] ' : '') + `Demande d'accès aux données — EAN ${G.ean}${twee(G) ? ' + ' + G.ean_inj : ''} — ${G.klant}`;
+      const body = `<div style="font-family:Helvetica,Arial,sans-serif;font-size:14px;line-height:1.55;color:#26323F">${test ? '<p style="color:#B3261E"><b>TEST</b> — deze mail ging niet naar ORES (ENV ORES_LIVE staat niet op 1 of het is een voorbeelddossier). Live gaat ze naar ' + ORES_AAN + ', klant in kopie (' + esc(L.mail) + ').</p>' : ''}<p>Madame, Monsieur,</p><p>Veuillez trouver ci-joint ${twee(G) ? 'les deux formulaires «Demande d\'accès aux données» (EAN de prélèvement et EAN d\'injection)' : 'le formulaire «Demande d\'accès aux données»'} et le mandat signé par notre client <b>${esc(G.klant)}</b>${G.kbo ? ' (BCE ' + esc(G.kbo) + ')' : ''}, pour ${twee(G) ? 'les points d\'accès' : 'le point d\'accès'} <b>EAN ${esc(eanTekst(G))}</b>${G.meter ? ', compteur ' + esc(G.meter) : ''}, ${esc(G.straat)} ${esc(G.nr)}, ${esc(G.pc)} ${esc(G.gemeente)}.</p><p>Nous souhaitons recevoir la courbe de charge quart-horaire (prélèvement et injection) des 12 derniers mois au moins, jusqu'à trois ans si disponible, ainsi que l'historique d'index et les caractéristiques du raccordement. Merci de nous les transmettre à ${esc(I.mail_dossier || ECS.mail)}, de préférence au format CSV ou Excel.</p><p>Le client est en copie de ce message.</p><p>Avec nos remerciements,</p></div>`;
       let O = null;
       try { const r = await stuur(I, aan, sj, body, { taal: 'fr', cc, bcc: I.ecs && !test ? [TEST_AAN] : undefined, bijlagen: [{ name: pdfNaam, contentType: 'application/pdf', contentBytes: pdf.toString('base64') }] });
         O = { ts: Date.now(), aan: aan[0], cc: cc ? cc[0] : null, test, van: (r && r.van) || null, onderwerp: sj }; L.ores = O;
         try { mailLog(rec, { richting: 'uit', van: (r && r.van) || '', aan, cc, onderwerp: sj, tekst: 'Formulaire + mandat ORES signé', bijlagen: [pdfNaam], mailbox: (r && r.van) || '', bron: 'ores-mandaat', door: 'systeem' }); } catch (e) {} }
       catch (e) { console.error('[ores-mandaat] mail ORES', e.message); L.ores = { fout: e.message, ts: Date.now() }; }
       const wie = { naam: 'systeem', bron: 'ores' };
-      lbNoteer(rec, `✅ ORES-mandaat getekend door ${naam} (EAN ${G.ean})` + (O ? (O.test ? ' — TEST: PDF naar ' + TEST_AAN : ' — verstuurd naar ORES, klant in kopie') : ' — ⚠ mail naar ORES mislukt'), wie);
+      lbNoteer(rec, `✅ ORES-mandaat getekend door ${naam} (EAN ${eanTekstNl(G)})` + (O ? (O.test ? ' — TEST: PDF naar ' + TEST_AAN : ' — verstuurd naar ORES, klant in kopie') : ' — ⚠ mail naar ORES mislukt'), wie);
       try { lbOpvolgAf(rec, 'ores-mandaat', 'voldaan: getekend', wie); } catch (e) {}
       try { lbOpvolg(rec, { tekst: O ? '📥 Kwam de data van ORES binnen? (aangevraagd ' + lbVandaag(0) + ')' : '⚠ ORES-mandaat getekend maar niet verstuurd — PDF manueel naar ' + ORES_AAN, voor: { email: L.door_mail, naam: L.door }, datum: lbVandaag(O ? 10 : 0), bron: 'ores-data' }, wie); } catch (e) {}
       leadOpslaan(token, rec);
