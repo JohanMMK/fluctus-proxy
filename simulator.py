@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 # ============================================================================
 # FLUCTUS BATTERY DISPATCH SIMULATOR
-# Versie:        v1.34.0 (2026-12-30, Johan, Spar Zilverberg): DC-LADER OP DE BATTERIJ (DC-gekoppeld achter de hybride omvormer) —
+# Versie:        v1.35.0 (2026-12-30, Johan, Spar): LADEN BINNEN HET TOEGANGSVERMOGEN — een betalend/kadeplein met 'net_begrensd' (EK ≥ 0.438.12)
+#                laadt grid-first onder het toegangsvermogen, de rest uit de batterij (≤ batterij-kW, met de laadtoestand); is de batterij
+#                (bijna) leeg, dan laadt de paal trager (gemist). Dat tekort verhoogt de aansluiting NIET (ook niet met bezoekers_leveren).
+#                Met 'net_kva' (> toegangsvermogen, EK: vinkje uit + manuele kVA): de aansluiting wordt vast op die waarde gezet
+#                (verzwaring = net_kva − toegangsvermogen) en de paal toptaf op die waarde, de rest uit de batterij.
+#                Zonder het veld: identiek aan v1.34.0.
+# Versie (vorig): v1.34.0 (2026-12-30, Johan, Spar Zilverberg): DC-LADER OP DE BATTERIJ (DC-gekoppeld achter de hybride omvormer) —
 #                een betalend/kadeplein met 'dc_koppel' (EK ≥ 0.434.0) laadt van de DC-bus: de batterij levert rechtstreeks (tot 0,5 C,
 #                niet begrensd door het AC-vermogen van de hybride), het net enkel via de hybride (≤ batterij-kW = omvormer-kVA).
 #                Die laadvraag zit NIET in het verbruik (geen netpiek), maar als vaste DC-last op de laadtoestand in de LP
@@ -956,6 +962,8 @@ def _laadplein_prep(inp: dict, sim_timestamps: list) -> dict:
                 'duur_min': dur_min, 'vensters': vensters, 'aantal_palen': aantal_palen,
                 'generator': _gen,
                 'dc_koppel': bool(p.get('dc_koppel')) and not _gen,   # v1.34.0: DC-lader op de batterij
+                'net_begrensd': bool(p.get('net_begrensd')) and not _gen,   # v1.35.0: laden binnen het toegangsvermogen, rest uit de batterij
+                'net_kva': (float(p.get('net_kva') or 0) if (p.get('net_begrensd') and not _gen) else 0.0),   # v1.35.0: manuele top (kVA)
             }
             out.append(rec)
             tot_cap_kw += rec['cap_kw']
@@ -1180,6 +1188,8 @@ def _bouw_ev_load_kern(lp_prep: dict, sim_timestamps: list, spot: list, imb: lis
     _tk = [0.0]   # tekort (kWh) — lijst zodat de geneste functies het kunnen ophogen
     _dck_tk = [0.0]   # v1.34.0: waarvan op een DC-gekoppeld plein (geen verhoging van de aansluiting)
     lp_prep['_dc_tekort'] = _dck_tk
+    _nb_tk = [0.0]   # v1.35.0: tekort op een plein «binnen het toegangsvermogen» (paal laadt trager; geen verhoging van de aansluiting)
+    lp_prep['_nb_tekort'] = _nb_tk
 
     def _sessies(rec, _pp, idx_lijst, dc_eerst=False):
         # ── Betalende bezoekers / kade: vaste per-kwartier vraag, chronologisch geserveerd uit
@@ -1238,6 +1248,8 @@ def _bouw_ev_load_kern(lp_prep: dict, sim_timestamps: list, spot: list, imb: lis
             gemist = d_net - served
             if gemist > 1e-9:
                 _tk[0] += gemist * dt_h
+                if rec.get('net_begrensd'):
+                    _nb_tk[0] += gemist * dt_h   # v1.35.0
                 if _pp is not None:
                     _pp['tekort_kwh'] += gemist * dt_h
 
@@ -3685,6 +3697,7 @@ def _run_simulation_kern(inp: dict) -> dict:
     _load_gebouw_kw = None   # v1.10.2: gebouwlast (vóór EV-merge) voor de PV gebouw/laadplein-split
     _lp_cap = None
     _conn_verhoogd_kw = 0.0   # v1.8.10: auto-verhoging aansluiting bij te kleine batterij
+    _nk_extra = 0.0   # v1.35.0: manuele top van een plein (net_kva) boven het toegangsvermogen
     _conn_hard = inp['aansluiting'].get('max_afname_kw_hard', 1e12)
     if _lp_prep['pleinen']:
         # Capaciteits-check + dimensionering (t.o.v. het HUIDIGE toegangsvermogen, zonder batterij):
@@ -3705,6 +3718,18 @@ def _run_simulation_kern(inp: dict) -> dict:
             # EV + batterij) blijft ONDER het toegangsvermogen (batterij buffert).
             _ev_modus = 'shift_onbalans' if inp.get('bsp', {}).get('actief', False) else 'shift_spot'
             _ev_conn = _conn_hard
+            try:
+                _nk = max([float(r.get('net_kva') or 0) for r in _lp_prep['pleinen'] if r.get('net_begrensd')] or [0.0])
+            except Exception:
+                _nk = 0.0
+            if _nk > _ev_conn + 1e-6 and _ev_conn < 1e11:   # v1.35.0: manuele top → vaste verzwaring tot die waarde
+                _nk_extra = round(_nk - _ev_conn, 1)
+                _ev_conn = _nk
+                _conn_hard = _nk
+                inp['aansluiting']['max_afname_kw_hard'] = _nk
+                if inp['aansluiting'].get('max_afname_kw_zacht', 0) < _nk:
+                    inp['aansluiting']['max_afname_kw_zacht'] = _nk
+                log.info(f"Laadplein: manuele top {_nk:.0f} kVA → toegangsvermogen +{_nk_extra:.0f} kW")
             _batt_kw = inp['batterij'].get('kw', 0) or 0
             # v1.9.1: bruikbare batterij-energie per laadsessie = kWh × DoD (begrenst de EV-headroom).
             _batt_dod = (inp['batterij'].get('dod_pct', 90) or 90) / 100.0
@@ -3723,7 +3748,7 @@ def _run_simulation_kern(inp: dict) -> dict:
         # verliezen. (Variant 1 laadt ongetemperd op 1e12 → geen tekort, geen raise.)
         # v1.8.11: vlag 'geen_aansluiting_verhoging' (groeipad) → NIET verhogen, wél clippen;
         # zo blijft de aansluiting vast en toont geladen_mwh wat er écht onder past.
-        _conn_verhoogd_kw = 0.0
+        _conn_verhoogd_kw = _nk_extra   # v1.35.0 (was 0.0)
         # v1.14: bij een BEZOEKERS-plein is tekort = gemiste sessies BY DESIGN (throttling) —
         # de aansluiting wordt bewust NIET verhoogd; de batterij + vrije ruimte bepalen de service.
         _has_bezoekers = any(r.get('modus') == 'bezoekers' for r in _lp_prep['pleinen'])
@@ -3733,7 +3758,7 @@ def _run_simulation_kern(inp: dict) -> dict:
                 any(r.get('modus') == 'bezoekers' and not r.get('generator') for r in _lp_prep['pleinen']):
             _has_bezoekers = False
         if (not inp.get('geen_arbitrage', False)) and (not inp.get('geen_aansluiting_verhoging', False)) \
-                and (not _has_bezoekers) and (_ev_tekort - float((_lp_prep.get('_dc_tekort') or [0.0])[0])) > 1e-6 and _ev_conn < 1e11:   # v1.34.0: tekort op de DC-bus verhoogt de aansluiting niet
+                and (not _has_bezoekers) and (_ev_tekort - float((_lp_prep.get('_dc_tekort') or [0.0])[0]) - float((_lp_prep.get('_nb_tekort') or [0.0])[0])) > 1e-6 and _ev_conn < 1e11:   # v1.34.0: tekort op de DC-bus verhoogt de aansluiting niet · v1.35.0: ook niet op een plein binnen het toegangsvermogen
             _lo = _ev_conn
             _hi = _ev_conn + _lp_prep['tot_cap_kw'] + (max(consumption_kw) if consumption_kw else 0.0) + 1.0
             for _ in range(28):
@@ -3741,11 +3766,12 @@ def _run_simulation_kern(inp: dict) -> dict:
                 _, _tk = _bouw_ev_load(_lp_prep, sim_timestamps, spot_actual, imb_actual,
                                        pv_kw, consumption_kw, _ev_modus,
                                        connection_kw=_mid, battery_kw=_batt_kw, battery_kwh=_batt_usable_kwh)
+                _tk = _tk - float((_lp_prep.get('_dc_tekort') or [0.0])[0]) - float((_lp_prep.get('_nb_tekort') or [0.0])[0])   # v1.35.0: enkel de pleinen die volledig geleverd moeten worden
                 if _tk <= 1e-6:
                     _hi = _mid
                 else:
                     _lo = _mid
-            _conn_verhoogd_kw = round(_hi - _ev_conn, 1)
+            _conn_verhoogd_kw = round(_hi - _ev_conn + _nk_extra, 1)
             _ev_conn = _hi
             _conn_hard = _hi
             # Downstream (dispatch + factuur) gebruikt de verhoogde aansluiting.
