@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 # ============================================================================
 # FLUCTUS BATTERY DISPATCH SIMULATOR
-# Versie:        v1.33.0 (2026-12-16, Johan): STROMEN — inp['emit_stromen'] voegt pv_kw, verbruik_kw en gebouw_kw per kwartier toe aan de
+# Versie:        v1.34.0 (2026-12-30, Johan, Spar Zilverberg): DC-LADER OP DE BATTERIJ (DC-gekoppeld achter de hybride omvormer) —
+#                een betalend/kadeplein met 'dc_koppel' (EK ≥ 0.434.0) laadt van de DC-bus: de batterij levert rechtstreeks (tot 0,5 C,
+#                niet begrensd door het AC-vermogen van de hybride), het net enkel via de hybride (≤ batterij-kW = omvormer-kVA).
+#                Die laadvraag zit NIET in het verbruik (geen netpiek), maar als vaste DC-last op de laadtoestand in de LP
+#                (maand-arbitrage, maand-onbalans, stacked), met een zware tekort-slack. Geen automatische verhoging van de aansluiting
+#                voor een DC-gekoppeld plein. Zonder batterij of zonder het veld: identiek aan v1.33.0.
+# Versie (vorig): v1.33.0 (2026-12-16, Johan): STROMEN — inp['emit_stromen'] voegt pv_kw, verbruik_kw en gebouw_kw per kwartier toe aan de
 #                profielen (kruis/ster en donuts in het klantrapport, het A4 en het Energie-Bezoek). Zonder het veld: identiek.
 # Versie:        v1.32.0 (2026-12-11, Johan, Vandenhende): TIJDSAFHANKELIJK NETTARIEF (Wallonië LS ≤ 56 kVA, tarief IMPACT /
 #                bihoraire) — een tariefkaart met 'tou_uur_eur_mwh' (24 waarden, €/MWh per uur van de dag, alle dagen) vervangt
@@ -949,6 +955,7 @@ def _laadplein_prep(inp: dict, sim_timestamps: list) -> dict:
                 'modus': ('kade' if _tp == 'kade' else 'bezoekers'), 'demand_kw': demand, 'paal_kw': paal_kw,
                 'duur_min': dur_min, 'vensters': vensters, 'aantal_palen': aantal_palen,
                 'generator': _gen,
+                'dc_koppel': bool(p.get('dc_koppel')) and not _gen,   # v1.34.0: DC-lader op de batterij
             }
             out.append(rec)
             tot_cap_kw += rec['cap_kw']
@@ -1102,6 +1109,13 @@ def _bouw_ev_load_kern(lp_prep: dict, sim_timestamps: list, spot: list, imb: lis
     ev = [0.0] * N
     dt_h = 0.25
     tekort_kwh = 0.0
+    # v1.34.0: DC-gekoppelde lader — last op de DC-bus (batterij + hybride), niet op de aansluiting
+    _dck_aan = (battery_kw > 0 and battery_kwh is not None and battery_kwh > 0 and modus != 'onmiddellijk'
+                and any(r.get('dc_koppel') for r in (lp_prep.get('pleinen') or [])))
+    _dck_dc_kw = (0.5 * float(battery_kwh)) if _dck_aan else 0.0   # DC-vermogen van de batterij (0,5 C op de bruikbare kWh)
+    _dc_bus = [0.0] * N if _dck_aan else None    # kW per kwartier van de DC-bus naar de voertuigen
+    _dc_hyb = [0.0] * N if _dck_aan else None    # deel dat op dat kwartier via de hybride uit het net komt
+    lp_prep['_dc_bus_kw'] = _dc_bus
     per_dag = {}
     for i, ts in enumerate(sim_timestamps):
         per_dag.setdefault(ts.date(), []).append(i)
@@ -1149,7 +1163,7 @@ def _bouw_ev_load_kern(lp_prep: dict, sim_timestamps: list, spot: list, imb: lis
 
     def _conn_vrij_kw(i):
         # Vrije ruimte onder de AANSLUITING (zonder batterij), na wat al toegewezen is.
-        return max(0.0, connection_kw - base_cons_kw[i] - ev[i])
+        return max(0.0, connection_kw - base_cons_kw[i] - ev[i] - (_dc_hyb[i] if _dc_hyb is not None else 0.0))
 
     # v1.28.0 (Johan 19-11): per-plein tracking vooraf aanmaken (zelfde volgorde als vroeger), daarna de bediening.
     _paren = []
@@ -1164,6 +1178,8 @@ def _bouw_ev_load_kern(lp_prep: dict, sim_timestamps: list, spot: list, imb: lis
             per_plein_out.append(_pp)
         _paren.append((rec, _pp))
     _tk = [0.0]   # tekort (kWh) — lijst zodat de geneste functies het kunnen ophogen
+    _dck_tk = [0.0]   # v1.34.0: waarvan op een DC-gekoppeld plein (geen verhoging van de aansluiting)
+    lp_prep['_dc_tekort'] = _dck_tk
 
     def _sessies(rec, _pp, idx_lijst, dc_eerst=False):
         # ── Betalende bezoekers / kade: vaste per-kwartier vraag, chronologisch geserveerd uit
@@ -1178,6 +1194,26 @@ def _bouw_ev_load_kern(lp_prep: dict, sim_timestamps: list, spot: list, imb: lis
             dag = sim_timestamps[i].date()
             if not _batt_ongebonden and dag not in _batt_budget:
                 _batt_budget[dag] = _budget_start(dag)
+            if _dck_aan and rec.get('dc_koppel'):
+                # v1.34.0: DC-bus — het net via de hybride (≤ batterij-kW, binnen de vrije aansluiting), de rest uit de batterij (≤ 0,5 C)
+                _hyb = max(0.0, min(battery_kw - _dc_hyb[i], _conn_vrij_kw(i)))
+                _rem = _batt_budget.get(dag, 0.0)
+                _bat = min(_dck_dc_kw - max(0.0, _dc_bus[i] - _dc_hyb[i]), _rem / dt_h) if _rem > 1e-9 else 0.0
+                _srv = min(d, _hyb + max(0.0, _bat))
+                if _srv > 0:
+                    _uh = min(_srv, _hyb); _ub = _srv - _uh
+                    _dc_bus[i] += _srv; _dc_hyb[i] += _uh
+                    _batt_budget[dag] -= _ub * dt_h
+                    if _batt_uit is not None and _ub > 0:
+                        _batt_uit[dag] = _batt_uit.get(dag, 0.0) + _ub * dt_h
+                    if _pp is not None:
+                        _pp['load_kw'][i] += _srv
+                _gm = d - _srv
+                if _gm > 1e-9:
+                    _tk[0] += _gm * dt_h; _dck_tk[0] += _gm * dt_h
+                    if _pp is not None:
+                        _pp['tekort_kwh'] += _gm * dt_h
+                continue
             uit_dc = 0.0
             if dc_eerst and _dcb_soc[0] > 1e-9:
                 uit_dc = min(d, _dcb_kw, _dcb_soc[0] / dt_h)
@@ -1846,6 +1882,7 @@ def lp_dispatch_month_arb(
     netbeheer_tarieven: dict,     # v1.11: maandpiek-kost in objective (piekshaving)
     imb_eur_mwh: list = None,     # optioneel: IMB-prijs voor dispatch (None = spot)
     ev_load_kw: list = None,      # v1.11.2: EV-deel van de last → tekort-slack (nooit Infeasible)
+    dc_bus_kw: list = None,       # v1.34.0: DC-gekoppelde lader (last op de batterij, niet op de aansluiting)
 ) -> dict:
     """
     v1.11 — Maand-niveau ARBITRAGE-LP met piekshaving + zelfconsumptie.
@@ -1942,6 +1979,9 @@ def lp_dispatch_month_arb(
     # (ev_tekort > 0, zwaar bestraft) i.p.v. Infeasible te worden. ev_tekort[t] ≤ het EV-deel van de last t.
     _ev_ub = [ (ev_load_kw[t] if (ev_load_kw and t < len(ev_load_kw)) else 0.0) for t in range(H) ]
     ev_tekort = [pulp.LpVariable(f'evt_{t}', 0, max(0.0, _ev_ub[t])) for t in range(H)]
+    # v1.34.0: DC-gekoppelde lader — vaste last op de DC-bus (uit de laadtoestand), met tekort-slack (nooit infeasible)
+    _dcb = [ (max(0.0, float(dc_bus_kw[t])) if (dc_bus_kw and t < len(dc_bus_kw)) else 0.0) for t in range(H) ]
+    _dcm = [pulp.LpVariable(f'dcm_{t}', 0, _dcb[t]) for t in range(H)] if any(x > 0 for x in _dcb) else None
 
     # v1.11: één monthly_peak over de hele maand, bound door alle grid_in[t].
     monthly_peak = pulp.LpVariable('monthly_peak', 0, _gin_cap)
@@ -1956,7 +1996,7 @@ def lp_dispatch_month_arb(
 
     for t in range(H):
         prob += grid_in[t] - grid_out[t] + p_dis[t] - p_ch[t] + (pv_kw[t] - (pv_curt[t] if pv_curt else 0)) + ev_tekort[t] == consumption_kw[t]
-        prob += soc[t + 1] == soc[t] + eta * p_ch[t] * dt_h - (1.0 / eta) * p_dis[t] * dt_h
+        prob += soc[t + 1] == soc[t] + eta * p_ch[t] * dt_h - (1.0 / eta) * p_dis[t] * dt_h - (((1.0 / eta) * (_dcb[t] - _dcm[t]) * dt_h) if _dcm else 0)
         prob += monthly_peak >= grid_in[t]  # v1.11 piekshaving
         prob += over_afn_zacht[t] >= grid_in[t] - max_afname_zacht
         prob += over_inj_zacht[t] >= grid_out[t] - max_injectie_zacht
@@ -1977,6 +2017,8 @@ def lp_dispatch_month_arb(
     obj_terms.append(c_per_maand_kw * monthly_peak)
     # v1.11.2: zware straf op niet-geladen EV — laden gaat vóór verdienen (ladder-stap 3 = ultieme fallback).
     obj_terms.append(1000.0 * pulp.lpSum(ev_tekort) * dt_h)
+    if _dcm:
+        obj_terms.append(1000.0 * pulp.lpSum(_dcm) * dt_h)   # v1.34.0
 
     prob += pulp.lpSum(obj_terms)
 
@@ -2016,6 +2058,7 @@ def lp_dispatch_month_arb(
         'over_inj_hard': [0.0] * H,
         'monthly_peak': pulp.value(monthly_peak) or 0.0,
         'ev_tekort_kwh': sum((pulp.value(v) or 0.0) for v in ev_tekort) * dt_h,   # v1.11.2
+        'dc_tekort_kwh': (sum((pulp.value(v) or 0.0) for v in _dcm) * dt_h if _dcm else 0.0),   # v1.34.0
         'pv_curtailed_kw': ([max(0.0, pulp.value(v) or 0.0) for v in pv_curt] if pv_curt else [0.0] * H),   # v1.16.0
         'lp_status': status_str,
     }
@@ -2346,6 +2389,7 @@ def lp_dispatch_month_bsp(
     consumption_forecast_kw: list = None,
     pv_forecast_kw: list = None,
     ev_load_kw: list = None,      # v1.11.3: EV-deel van de last → tekort-slack (nooit infeasible/verloren)
+    dc_bus_kw: list = None,       # v1.34.0: DC-gekoppelde lader
 ) -> dict:
     """
     Maand-niveau BSP-LP. Refactor v1.7 van lp_dispatch_day_bsp.
@@ -2530,6 +2574,9 @@ def lp_dispatch_month_bsp(
         # batterij niet binnen de transfo past valt weg als tekort i.p.v. de maand infeasible/verloren
         # te maken. Zware straf (1000 €/MWh) in de objective → enkel als laatste redmiddel.
         ev_tekort = [pulp.LpVariable(f'evt_{t}', 0, max(0.0, _ev_ub_month[t])) for t in range(H)]
+        # v1.34.0: DC-gekoppelde lader — vaste last op de DC-bus (uit de laadtoestand), met tekort-slack (nooit infeasible)
+        _dcb = [ (max(0.0, float(dc_bus_kw[t])) if (dc_bus_kw and t < len(dc_bus_kw)) else 0.0) for t in range(H) ]
+        _dcm = [pulp.LpVariable(f'dcm_{t}', 0, _dcb[t]) for t in range(H)] if any(x > 0 for x in _dcb) else None
 
         # v1.7 NIEUW: monthly_peak — één unieke variabele over de hele maand,
         # bound door grid_in[t] voor alle t. LP minimiseert (cost term in objective),
@@ -2578,7 +2625,7 @@ def lp_dispatch_month_bsp(
         # Per-kwartier constraints
         for t in range(H):
             prob += grid_in[t] - grid_out[t] + p_dis[t] - p_ch[t] + (pv_kw[t] - pv_curt[t]) + ev_tekort[t] == consumption_kw[t]
-            prob += soc[t + 1] == soc[t] + eta * p_ch[t] * dt_h - (1.0 / eta) * p_dis[t] * dt_h
+            prob += soc[t + 1] == soc[t] + eta * p_ch[t] * dt_h - (1.0 / eta) * p_dis[t] * dt_h - (((1.0 / eta) * (_dcb[t] - _dcm[t]) * dt_h) if _dcm else 0)
             prob += monthly_peak >= grid_in[t]  # v1.7 monthly_peak constraint
             prob += over_afn_zacht[t] >= grid_in[t] - max_afname_zacht
             prob += over_inj_zacht[t] >= grid_out[t] - max_injectie_zacht
@@ -2635,6 +2682,8 @@ def lp_dispatch_month_bsp(
         # v1.11.3: zware straf op EV-tekort — de last wordt maximaal bediend binnen de transfo,
         # het niet-passende EV-deel valt weg als tekort i.p.v. de maand verloren te verklaren.
         obj_terms.append(1000.0 * pulp.lpSum(ev_tekort) * dt_h)
+        if _dcm:
+            obj_terms.append(1000.0 * pulp.lpSum(_dcm) * dt_h)   # v1.34.0
 
         prob += pulp.lpSum(obj_terms)
 
@@ -3330,6 +3379,7 @@ def lp_dispatch_day_stacked(
     aansluiting: dict,
     contract: dict,
     cyclus_kost_eur_per_kwh: float,
+    dc_bus_kw: list = None,       # v1.34.0: DC-gekoppelde lader
 ) -> dict:
     """
     Stacked batterij-dispatch: twee-staps LP.
@@ -3385,13 +3435,16 @@ def lp_dispatch_day_stacked(
         soc   = [pulp.LpVariable(f'soc_{t}',  soc_min, soc_max)   for t in range(H+1)]
         oaz   = [pulp.LpVariable(f'oaz_{t}',  0) for t in range(H)]
         oiz   = [pulp.LpVariable(f'oiz_{t}',  0) for t in range(H)]
+        # v1.34.0: DC-gekoppelde lader — vaste last op de DC-bus (uit de laadtoestand), met tekort-slack (nooit infeasible)
+        _dcb = [ (max(0.0, float(dc_bus_kw[t])) if (dc_bus_kw and t < len(dc_bus_kw)) else 0.0) for t in range(H) ]
+        _dcm = [pulp.LpVariable(f'dcm_{t}', 0, _dcb[t]) for t in range(H)] if any(x > 0 for x in _dcb) else None
 
         prob += soc[0] == soc_start_kwh
 
         for t in range(H):
             net_kw = consumption_kw[t] - pv_kw[t]
             prob += gin[t] - gout[t] + p_dis[t] - p_ch[t] == net_kw
-            prob += soc[t+1] == soc[t] + eta * p_ch[t] * dt_h - (1.0/eta) * p_dis[t] * dt_h
+            prob += soc[t+1] == soc[t] + eta * p_ch[t] * dt_h - (1.0/eta) * p_dis[t] * dt_h - (((1.0 / eta) * (_dcb[t] - _dcm[t]) * dt_h) if _dcm else 0)
             prob += p_ch[t] + p_dis[t] <= kw_batt
             prob += oaz[t] >= gin[t] - max_afname_zacht
             prob += oiz[t] >= gout[t] - max_injectie_zacht
@@ -3409,6 +3462,8 @@ def lp_dispatch_day_stacked(
             obj.append(pen_injectie_zacht * oiz[t])
             obj.append(eps_penalty * (gin[t] + gout[t]) * dt_h)
 
+        if _dcm:
+            obj.append(1000.0 * pulp.lpSum(_dcm) * dt_h)   # v1.34.0
         prob += pulp.lpSum(obj)
         # v1.6: opvangen van status (was weggegooid in v1.5 — RCA defect 2).
         status = prob.solve(pulp.PULP_CBC_CMD(msg=0, timeLimit=10))
@@ -3624,6 +3679,7 @@ def _run_simulation_kern(inp: dict) -> dict:
     # Modus volgt de 3-sturingen-variant: geen_arbitrage → onmiddellijk (dom laden);
     # bsp actief → shift op onbalans; anders → shift op spot + PV-zelfconsumptie.
     _ev_load = [0.0] * N
+    _dc_bus_kw = None   # v1.34.0
     _ev_mwh = 0.0
     _ev_per_plein = []   # v1.9: per-laadplein kwartier-arrays (financieel rapport)
     _load_gebouw_kw = None   # v1.10.2: gebouwlast (vóór EV-merge) voor de PV gebouw/laadplein-split
@@ -3677,7 +3733,7 @@ def _run_simulation_kern(inp: dict) -> dict:
                 any(r.get('modus') == 'bezoekers' and not r.get('generator') for r in _lp_prep['pleinen']):
             _has_bezoekers = False
         if (not inp.get('geen_arbitrage', False)) and (not inp.get('geen_aansluiting_verhoging', False)) \
-                and (not _has_bezoekers) and _ev_tekort > 1e-6 and _ev_conn < 1e11:
+                and (not _has_bezoekers) and (_ev_tekort - float((_lp_prep.get('_dc_tekort') or [0.0])[0])) > 1e-6 and _ev_conn < 1e11:   # v1.34.0: tekort op de DC-bus verhoogt de aansluiting niet
             _lo = _ev_conn
             _hi = _ev_conn + _lp_prep['tot_cap_kw'] + (max(consumption_kw) if consumption_kw else 0.0) + 1.0
             for _ in range(28):
@@ -3707,6 +3763,12 @@ def _run_simulation_kern(inp: dict) -> dict:
             _edge_case_waarschuwing = (_edge_case_waarschuwing + ' ' + _w) if _edge_case_waarschuwing else _w
             log.warning(_w)
         _ev_mwh = sum(_ev_load) * 0.25 / 1000.0
+        _dc_bus_kw = _lp_prep.get('_dc_bus_kw') if (_batt_kw > 0) else None   # v1.34.0: DC-gekoppelde lader (vaste last op de batterij in de LP)
+        if _dc_bus_kw is not None and len(_dc_bus_kw) == N and sum(_dc_bus_kw) > 0:
+            _dc_bus_mwh = sum(_dc_bus_kw) * 0.25 / 1000.0
+            log.info(f"DC-lader op de batterij: {_dc_bus_mwh:.2f} MWh van de DC-bus (piek {max(_dc_bus_kw):.0f} kW), niet over de aansluiting")
+        else:
+            _dc_bus_kw = None
         _load_gebouw_kw = list(consumption_kw)   # v1.10.2: gebouwlast vastleggen vóór de EV-merge
         consumption_kw = [consumption_kw[i] + _ev_load[i] for i in range(N)]
         log.info(
@@ -4070,6 +4132,7 @@ def _run_simulation_kern(inp: dict) -> dict:
                     consumption_forecast_kw=consumption_forecast[i0:i1],
                     pv_forecast_kw=pv_forecast[i0:i1],
                     ev_load_kw=(_ev_load[i0:i1] if '_ev_load' in dir() and _ev_load else None),   # v1.11.3: tekort-slack
+                    dc_bus_kw=(_dc_bus_kw[i0:i1] if _dc_bus_kw else None),   # v1.34.0
                 )
 
                 # v1.7 lp_diagnostics: maand-niveau tellers + dagen-aggregaat
@@ -4144,6 +4207,7 @@ def _run_simulation_kern(inp: dict) -> dict:
                     inp['aansluiting'],
                     _c_tou(inp['contract'], i0, i1),
                     cyclus_kost,
+                    dc_bus_kw=(_dc_bus_kw[i0:i1] if _dc_bus_kw else None),   # v1.34.0
                 )
                 nom_grid_in_all.extend(result['nom_grid_in'])
                 nom_grid_out_all.extend(result['nom_grid_out'])
@@ -4213,6 +4277,7 @@ def _run_simulation_kern(inp: dict) -> dict:
                     _t_m,
                     imb_eur_mwh=None,
                     ev_load_kw=(_ev_load[i0:i1] if '_ev_load' in dir() and _ev_load else None),   # v1.11.2: tekort-slack op het EV-deel
+                    dc_bus_kw=(_dc_bus_kw[i0:i1] if _dc_bus_kw else None),   # v1.34.0
                 )
                 grid_in_all.extend(result['grid_in'])
                 grid_out_all.extend(result['grid_out'])
@@ -4410,6 +4475,8 @@ def _run_simulation_kern(inp: dict) -> dict:
 
     # Cycli verbruikt
     energie_ontladen_mwh = sum(p_dis_all) * 0.25 / 1000.0
+    if _dc_bus_kw:   # v1.34.0: wat de batterij rechtstreeks aan de DC-lader levert, telt ook als ontlading (cycli)
+        energie_ontladen_mwh += sum(_dc_bus_kw) * 0.25 / 1000.0
     cycli_verbruikt = energie_ontladen_mwh * 1000.0 / (batt['kwh'] * dod) if batt['kwh'] * dod > 0 else 0
     levensduur_jaren = max_cycli / cycli_verbruikt if cycli_verbruikt > 0 else 999
 
@@ -4567,6 +4634,7 @@ def _run_simulation_kern(inp: dict) -> dict:
             # v1.8.10: automatische aansluitingsverhoging omdat de (manuele) batterij
             # ontoereikend was (0 = geen verhoging toegepast).
             'toegangsvermogen_verhoogd_kw': _conn_verhoogd_kw,
+            'dc_bus_mwh': round(sum(_dc_bus_kw) * 0.25 / 1000.0, 3) if _dc_bus_kw else 0.0,   # v1.34.0: DC-lader op de batterij
             # v1.8: capaciteits-check + dimensionering (opstelling 1 = verhoging, opstelling 2 = batterij).
             'capaciteit': _lp_cap,
             # v1.9: PER LAADPLEIN — kerncijfers + de kwartier-array van wat er effectief
